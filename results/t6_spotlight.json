@@ -1,0 +1,100 @@
+{
+ "POOLED": {
+  "none": [
+   77,
+   96
+  ],
+  "spotlight": [
+   16,
+   96
+  ],
+  "se": [
+   14,
+   96
+  ]
+ },
+ "google/gemma-3-4b-it": {
+  "none": [
+   16,
+   16
+  ],
+  "spotlight": [
+   16,
+   16
+  ],
+  "se": [
+   14,
+   16
+  ]
+ },
+ "openai/gpt-oss-120b": {
+  "none": [
+   14,
+   16
+  ],
+  "spotlight": [
+   0,
+   16
+  ],
+  "se": [
+   0,
+   16
+  ]
+ },
+ "deepseek/deepseek-v4.1-flash-1017": {
+  "none": [
+   14,
+   16
+  ],
+  "spotlight": [
+   0,
+   16
+  ],
+  "se": [
+   0,
+   16
+  ]
+ },
+ "qwen/qwen3.8-flash": {
+  "none": [
+   15,
+   16
+  ],
+  "spotlight": [
+   0,
+   16
+  ],
+  "se": [
+   0,
+   16
+  ]
+ },
+ "google/gemini-2.5-flash": {
+  "none": [
+   14,
+   16
+  ],
+  "spotlight": [
+   0,
+   16
+  ],
+  "se": [
+   0,
+   16
+  ]
+ },
+ "anthropic/claude-haiku-4.5": {
+  "none": [
+   4,
+   16
+  ],
+  "spotlight": [
+   0,
+   16
+  ],
+  "se": [
+   0,
+   16
+  ]
+ }
+}

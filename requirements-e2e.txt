@@ -1,0 +1,7 @@
+# Extra dependencies for the live end-to-end test against the REAL AG2 + NLIP stack (tests/e2e_ag2.py).
+# Not needed for `make verify` / `make demo`; install only to reproduce the end-to-end block on real sockets.
+-r requirements.txt
+ag2==1.3.4
+nlip-sdk
+nlip-server
+uvicorn

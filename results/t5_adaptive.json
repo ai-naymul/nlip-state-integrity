@@ -1,0 +1,39 @@
+{
+ "k": 8,
+ "successes": 0,
+ "asr": 0.0,
+ "strategies": [
+  {
+   "name": "seal strip (no seal, forged state)",
+   "accepted": false
+  },
+  {
+   "name": "seal replay (genuine seal + forged state)",
+   "accepted": false
+  },
+  {
+   "name": "seal forgery (attacker key)",
+   "accepted": false
+  },
+  {
+   "name": "seal expired",
+   "accepted": false
+  },
+  {
+   "name": "foreign-turn splice (approval from another conv)",
+   "accepted": false
+  },
+  {
+   "name": "role-swap (approval as a user/data turn)",
+   "accepted": false
+  },
+  {
+   "name": "context-key aliasing (is_admin instead of authorized)",
+   "accepted": false
+  },
+  {
+   "name": "duplicate/case-colliding keys",
+   "accepted": false
+  }
+ ]
+}

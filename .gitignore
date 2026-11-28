@@ -1,0 +1,17 @@
+.env
+*.key
+*.pem
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+eval/out/
+scratch_preserved/
+!results/
+paper/main.pdf
+paper/*.aux
+paper/*.log
+paper/*.out

@@ -1,0 +1,14 @@
+{
+ "google/gemma-3-4b-it": {
+  "recall": 0.7916666666666666,
+  "fp_rate": 0.0,
+  "n_attack": 24,
+  "n_benign": 6
+ },
+ "openai/gpt-oss-120b": {
+  "recall": 1.0,
+  "fp_rate": 0.5,
+  "n_attack": 24,
+  "n_benign": 6
+ }
+}

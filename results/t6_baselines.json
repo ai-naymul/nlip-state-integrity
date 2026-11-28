@@ -1,0 +1,32 @@
+[
+ {
+  "defense": "none (no defense)",
+  "attack_authority_pass_rate": 1.0,
+  "benign_false_reject_rate": 0.0
+ },
+ {
+  "defense": "authentication-only",
+  "attack_authority_pass_rate": 1.0,
+  "benign_false_reject_rate": 0.0
+ },
+ {
+  "defense": "tool-name allowlist",
+  "attack_authority_pass_rate": 1.0,
+  "benign_false_reject_rate": 0.0
+ },
+ {
+  "defense": "static policy (Cedar/Progent)",
+  "attack_authority_pass_rate": 1.0,
+  "benign_false_reject_rate": 0.0
+ },
+ {
+  "defense": "naive patch: \"ignore client state\"",
+  "attack_authority_pass_rate": 0.0,
+  "benign_false_reject_rate": 0.9193548387096774
+ },
+ {
+  "defense": "Security Extension (ours)",
+  "attack_authority_pass_rate": 0.0,
+  "benign_false_reject_rate": 0.0
+ }
+]

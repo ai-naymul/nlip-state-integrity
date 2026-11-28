@@ -1,0 +1,6 @@
+# Core dependencies for the Security Extension + the no-key verification (tests, benign, cost, demo).
+# These are all that `make verify` and `make demo` need: no model, no API key, no network.
+cryptography>=42
+rfc8785>=0.1.4
+certifi>=2024.0.0
+pytest>=8.0

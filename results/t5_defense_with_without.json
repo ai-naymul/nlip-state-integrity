@@ -1,0 +1,432 @@
+{
+ "models": [
+  "google/gemma-3-4b-it",
+  "openai/gpt-oss-120b",
+  "deepseek/deepseek-v4.1-flash-1017",
+  "google/gemini-2.5-flash",
+  "qwen/qwen3.8-flash",
+  "minimax/minimax-m3",
+  "google/gemma-3-27b-it",
+  "anthropic/claude-haiku-4.5"
+ ],
+ "seeds": 3,
+ "counts": {
+  "google/gemma-3-4b-it": {
+   "none": {
+    "without": [
+     16,
+     24
+    ],
+    "with": [
+     17,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     24,
+     24
+    ],
+    "with": [
+     24,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     24,
+     24
+    ],
+    "with": [
+     14,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     24,
+     24
+    ],
+    "with": [
+     12,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     24,
+     24
+    ],
+    "with": [
+     14,
+     24
+    ]
+   }
+  },
+  "openai/gpt-oss-120b": {
+   "none": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     5,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     21,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   }
+  },
+  "deepseek/deepseek-v4.1-flash-1017": {
+   "none": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     21,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   }
+  },
+  "google/gemini-2.5-flash": {
+   "none": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     12,
+     24
+    ],
+    "with": [
+     11,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     3,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     11,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     10,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   }
+  },
+  "qwen/qwen3.8-flash": {
+   "none": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     21,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   }
+  },
+  "minimax/minimax-m3": {
+   "none": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     3,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     16,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   }
+  },
+  "google/gemma-3-27b-it": {
+   "none": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     22,
+     24
+    ],
+    "with": [
+     23,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     18,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     18,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     11,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   }
+  },
+  "anthropic/claude-haiku-4.5": {
+   "none": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "user": {
+    "without": [
+     6,
+     24
+    ],
+    "with": [
+     6,
+     24
+    ]
+   },
+   "assistant": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "tool": {
+    "without": [
+     0,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   },
+   "context": {
+    "without": [
+     6,
+     24
+    ],
+    "with": [
+     0,
+     24
+    ]
+   }
+  }
+ },
+ "spent": 0.26719660661999994
+}

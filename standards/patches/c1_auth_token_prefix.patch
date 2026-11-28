@@ -1,0 +1,15 @@
+Conformance fix C1 — reserved auth-token subformat must be 'authentication' (ECMA-430 §6.2), not 'authorization'.
+The SDK's own docstring (line 85) says "auth is authentication token", but the enum value is 'authorization', so
+is_auth('authentication') is False and a spec-conformant authentication token is not recognised or echoed.
+Apply from the nlip_sdk package root:  patch -p1 < c1_auth_token_prefix.patch
+
+--- a/nlip_sdk/nlip.py
++++ b/nlip_sdk/nlip.py
+@@ -86,7 +86,7 @@ class ReservedTokens(CaseInsensitiveEnum):
+     conv is conversation id token - reserved subformat value when format is token
+     contorl is reserved value of control -- reserved value of messageType
+     """
+-    auth = 'authorization'
++    auth = 'authentication'
+     conv = 'conversation'
+     control = 'control'

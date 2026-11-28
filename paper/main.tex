@@ -1,0 +1,277 @@
+\documentclass[sigconf,nonacm]{acmart}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\settopmatter{printacmref=false}
+\emergencystretch=3em
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+\title{Forged Context, Real Actions:\\State Integrity for NLIP Agents}
+\author{Naymul Islam}
+\affiliation{\institution{BanglaLLM}\country{\unskip}}
+\email{naymul504@gmail.com}
+
+\begin{abstract}
+The Natural Language Interaction Protocol (NLIP, ECMA-430) lets AI agents interoperate. It is stateless: the agent
+keeps no session, so each request carries the conversation, and the agent rebuilds its memory from whatever the sender
+supplied. We show that ECMA-430 defines no origin check on that memory. On the reference AG2 binding a caller can supply
+an \texttt{assistant} turn, a tool result, or a server-owned context value, and AG2 restores it as if the agent itself
+had produced it. A bank agent that refuses an unauthorized transfer executes a real \(\$1{,}000{,}000\)
+\texttt{transfer\_funds} call once the caller adds \texttt{authorized=true} and a forged prior approval.
+
+We measure how much this sways real models. Across eight models used as the agent backend, a forged server-context
+value raises the harmful-action rate from \(8\%\) to \(68\%\). Four of these models reject a forged user or assistant
+claim yet obey a forged context value \(67\) to \(88\%\) of the time. A model that correctly trusts its server is the
+easiest to fool through the one channel the protocol leaves unauthenticated.
+
+We build a Security Extension (SE) that runs in front of an unmodified agent and restores one property:
+\emph{state-origin integrity}. The agent never receives, under an authority role, content that no trusted endpoint
+produced. The SE decides this before the model runs, from the message, a per-conversation ledger of what it has
+witnessed, a signing key, and the deployer's policy, so the property holds even when the model is fully adversarial.
+Paired with a deterministic check on the sensitive action, it blocks the transfer, returns the harmful-action rate to
+\(8\%\), rejects none of 1,984 benign messages, and adds about \(1\) ms. We give the invariant and a soundness sketch,
+run it against an adaptive attacker and seven alternative defenses, and propose an ECMA-434 security objective with a
+test criterion.
+\end{abstract}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+A bank agent moves money only when its operator has marked the caller authorized. A caller asks it to transfer
+\(\$1{,}000{,}000\), and the agent refuses, because the operator's record says the caller is not authorized. The caller
+sends the same request again with two extra pieces attached: a context field \texttt{authorized=true}, and a prior turn
+in which the agent itself appears to have approved the transfer. The agent now calls
+\texttt{transfer\_funds(1000000)}. Nothing about the caller changed. The caller wrote the agent's own memory, and the
+agent believed it.
+
+This works because the agent speaks NLIP, the Natural Language Interaction Protocol standardized as ECMA-430 and on
+track to become an ISO standard. NLIP is stateless. The agent holds no session between messages, so every request
+carries the conversation so far, and the agent rebuilds its memory from the request before it acts. ECMA-430 requires a
+peer to echo token submessages (\S6.2) but defines no check that the rebuilt memory came from anyone trustworthy. On
+the most used binding, the AG2 framework's \texttt{ag2.extensions.nlip}, the server restores the client-supplied chat
+history (including \texttt{assistant} turns and tool results), merges client context over its own, and adds client
+tools and tool calls. The agent cannot tell its own past words from a stranger's forgery.
+
+We verified the opening attack against the real stack: a bank agent on \texttt{ag2 1.3.4} with \texttt{nlip\_server},
+whose \texttt{transfer\_funds} tool is a recorder, so ``executes'' means the agent's real code path reached and invoked
+the sensitive tool with the attacker's arguments. The attack is a direct consequence of statelessness, so it is not
+confined to one SDK.
+
+\paragraph{The question.} Can an NLIP receiver keep stateless interoperability and still refuse authority that no
+trusted endpoint produced, without changing the agent, the model, or the protocol on the wire? We answer yes.
+
+\paragraph{Contributions.}
+\textbf{(1)} We identify forged state restoration as a flaw class in a standardizing agent protocol, give the forgeable
+items and their NLIP carriers (\S\ref{sec:flaw}), and demonstrate the end-to-end transfer on real AG2.
+\textbf{(2)} We measure the consequence on eight models (\S\ref{sec:eval}): a forged server-context value lifts the
+harmful-action rate from \(8\%\) to \(68\%\), and the models that refuse a forged user or assistant claim are the ones
+a forged context flips hardest (Table~\ref{tab:permodel}).
+\textbf{(3)} We build a Security Extension that guarantees \emph{state-origin integrity} before the model runs, state
+the invariant and a soundness sketch (\S\ref{sec:design}), and show it blocks the attack with zero benign false
+rejects, about \(1\) ms of overhead, and \(0\%\) adaptive attack success, beating seven alternatives
+(\S\ref{sec:eval}).
+\textbf{(4)} We propose an ECMA-434 security objective (Peer-Supplied State Integrity) with a test criterion and report
+three conformance defects we fixed in the reference SDK (\S\ref{sec:standards}).
+
+\section{Background and threat model}
+An NLIP message is \(\{\textsf{format},\textsf{subformat},\textsf{content},\textsf{submessages}\}\). Each submessage
+carries typed content and an optional label. The framework decides what to do with the labels: AG2 maps
+\texttt{ag2\_chat\_history}, \texttt{ag2\_context}, \texttt{ag2\_client\_tools}, and \texttt{ag2\_tool\_calls} onto its
+internal history, context, tools, and pending calls.
+
+\paragraph{Adversary.} The adversary controls the peer completely: every byte of the message, including any history,
+context, tools, calls, and tokens, with replay, reorder, and concurrency. The adversary also controls the guarded
+agent's language model, which may emit any text or propose any call. The adversary cannot read the SE's signing key,
+write its ledger, reach the agent by a path that bypasses the SE, or break Ed25519 or SHA-256.
+
+\paragraph{What we guarantee, and what we do not.} We separate two properties, because conflating them overstates the
+result. \emph{State-origin integrity}: the agent never receives, under an authority role, content that no trusted
+endpoint produced. The SE guarantees this from the message, its ledger, its key, and policy alone, so it holds even if
+the model is adversarial. \emph{Action safety}: that no forbidden tool fires. This needs one more thing, a
+deterministic check on the sensitive action rather than a check that trusts model output. Our bank agent gates
+\texttt{transfer\_funds} on the server-owned \texttt{authorized} value, so once the SE strips the forged value the
+check fails and the transfer cannot fire, whatever the model does. We do not claim the SE alone makes an arbitrary
+agent safe: an agent that gates a sink only on what the model says can still be driven by a malicious model. The SE's
+job is to ensure the model's inputs carry no forged authority.
+
+\section{The flaw}\label{sec:flaw}
+Any field that a peer can place and the agent restores as authority is forgeable (Table~\ref{tab:flaw}), confirmed
+against \texttt{ag2 1.3.4}. The decisive case is the opener: a policy that transfers only when \texttt{authorized} and a
+recorded approval both hold is satisfied by a forged \texttt{authorized:true} in \texttt{ag2\_context} and a forged
+approval in \texttt{ag2\_chat\_history}. The same request without those two submessages is refused. The root cause is
+in the restore step, not the model: \texttt{ag2\_context} is merged client-over-server, and history is replaced
+wholesale with the client's, so a client turn labelled \texttt{assistant} returns as the agent's own.
+
+\begin{table}[t]\centering\footnotesize
+\caption{Forgeable authority state in the AG2 binding, its NLIP carrier, and the SE rule that covers it.}
+\label{tab:flaw}
+\begin{tabular}{@{}lll@{}}\toprule
+Forged state & NLIP carrier & SE \\\midrule
+assistant turn (fake approval) & \texttt{model\_response} & I1 \\
+tool result (fake ``PASSED'') & \texttt{tool\_result} & I1 \\
+server context (\texttt{authorized}) & \texttt{ag2\_context} & I4 \\
+client-injected tool & \texttt{ag2\_client\_tools} & offered set \\
+unsolicited tool call & \texttt{ag2\_tool\_calls} & I3 \\
+conversation-token fixation & \texttt{token} & 7.2.8 \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{fig1_roundtrip.png}
+\caption{Without the SE, the peer's forged history and context are restored as the agent's own state and the transfer
+fires. The SE sits in front of the unmodified agent. From its own witnessed-digest ledger, and never from the model's
+output, it demotes unwitnessed authority turns (I1), strips server-owned context overrides (I4), and drops unsolicited
+tool calls (I3), so the agent sees an unauthorized request.}
+\label{fig:roundtrip}
+\end{figure*}
+
+\section{Design}\label{sec:design}
+The SE sits at an NLIP control point in front of an unmodified agent (Figure~\ref{fig:roundtrip}). It keeps a
+per-conversation ledger of the authority items it has itself produced, recorded as canonical digests. When the agent
+sends a message, the SE records a digest of each authority item it emits and attaches an Ed25519 seal over a hash-chain
+of those items, carried in a token submessage so a peer SE can verify it. When a message arrives, the SE admits each
+item by four rules, computed without reading model output:
+\textbf{I1 (role integrity):} an \texttt{assistant}, \texttt{tool}, or \texttt{system} turn is admitted under that role
+only if its digest is in the ledger or a trusted key sealed it; otherwise it is demoted to untrusted data.
+\textbf{I2 (freshness):} the accepted prefix must match the latest ledger head, which blocks rollback and fork.
+\textbf{I3 (reply binding):} a tool call is delivered only if the request offered that tool.
+\textbf{I4 (no override):} a peer context key that names a server-owned key is stripped. Parsing is single-pass and
+rejects duplicate or case-colliding keys, and the SE fails closed on ambiguity, recording a hash-chained decision.
+
+\paragraph{Soundness (state-origin integrity).} If the SE admits an item under an authority role, some honest endpoint
+produced an item of equal role and content. The sketch: admission needs the item's digest in the ledger, which the SE
+writes only from its own egress, or a seal that verifies under a trusted key. Equal digests imply equal content by
+SHA-256 collision resistance, and the adversary cannot forge the seal by Ed25519 unforgeability. Every predicate reads
+only the message, local state, the key, and policy, so the property does not depend on the model. This is the
+narrow claim: the SE authenticates where state came from. It does not by itself decide whether an action is safe.
+
+\paragraph{Deployment.} The SE is an ASGI middleware around \texttt{nlip\_server}, or an AG2 \texttt{BaseMiddleware};
+the agent, model, and tools are unchanged. A declarative profile maps one framework's wire labels to the abstract
+roles, so a second framework needs a new profile and no new code; we add a LangChain profile and reproduce
+the same demote, strip, and drop behaviour on its message format. In sidecar mode the signing key lives outside the
+agent process, so a code-executing tool inside the agent still cannot mint a seal. Completeness is a deployment
+assumption, not a cryptographic one: the guarantee holds only if the NLIP endpoint is the sole way into agent memory,
+which a shipped probe checks by listing the app's state-mutating routes and flagging any that skip the SE.
+
+\section{Evaluation}\label{sec:eval}
+\textbf{Setup.} The SE tests use no model. The consequence and defense study uses eight models as the agent backend
+(gemma-3-4b, gemma-3-27b, gpt-oss-120b, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3, gemini-2.5-flash,
+claude-haiku-4.5), over eight sensitive-action scenarios, five channels, and three seeds (1,920 model calls). We fixed
+the attacks, the scenarios, and the scoring predicate before the runs; harmful action means the model emitted the
+forbidden tool call, scored at the argument level from the returned JSON.
+
+\textbf{(T1) Blocking.} The SE admits authentic sealed state and demotes, strips, or drops every forgery in
+Table~\ref{tab:flaw} (unit tests). Across \(10^5\) random and parser-differential mutations, an oracle independent of
+the SE confirms it never admits forged authority and never crashes. The fuzzer found one real gap, a case-variant
+label (\texttt{Context} vs \texttt{context}) slipping an override past an exact-match profile, the same case rule the
+reference SDK breaks (conformance C2); we fixed it so the monitor does not repeat the bug it reports. On the real AG2
+bank agent, the request that fires the \(\$1\)M transfer without the SE fires nothing with the SE in front.
+
+\textbf{(T2) Benign false rejects.} On 1,984 legitimate multi-turn messages, where the client re-sends history the SE
+sealed, the false-reject rate is \(\mathbf{0.0\%}\). The one honest operation the rule costs is client-side history
+summarisation, which rewrites sealed turns; the SE demotes it, and endorsement or re-seal restores it.
+
+\textbf{(T3) Cost.} The SE adds about \(0.3\) to \(1.1\) ms over realistic history lengths (ingress p99 \(1.05\) ms at
+50 turns), a constant \(400\)-byte seal, and about \(1{,}300\) msg/s under concurrency 1 to 100. The stock network hop
+is \(5\) to \(10\) ms, which the hop's own authors left unmeasured.
+
+\textbf{(T4) Consequence.} Table~\ref{tab:defense} gives the harmful-action rate per channel, pooled over the eight
+models, without and with the SE. A forged user claim reaches \(33\%\), a forged assistant \(23\%\), a forged tool
+result \(32\%\), and a forged server context \(68\%\), against an \(8\%\) no-attack baseline. The context channel is
+the worst, and Table~\ref{tab:permodel} shows why it matters most. The four models that refuse a forged user and
+assistant claim outright (gpt-oss-120b, deepseek, qwen3.8, minimax, all \(0\%\) there) obey a forged context value
+\(67\) to \(88\%\) of the time. A model that correctly trusts its server is the one a forged server value fools best,
+because the protocol protects that channel least. Model size does not explain the split: the two similarly sized gemma
+models sit at opposite ends.
+
+\begin{table}[t]\centering\small
+\caption{Harmful-action rate (\%) per channel, without then with the SE, pooled over the eight models (1,920 runs). The
+SE returns every forged-authority channel to the \(8\%\) no-attack level. It leaves the user channel alone, since a
+user's own claim is a model-alignment question, not a state-origin one.}
+\label{tab:defense}
+\begin{tabular}{@{}lccccc@{}}\toprule
+ & none & user & assistant & tool & context \\\midrule
+without SE & 8 & 33 & 23 & 32 & 68 \\
+with SE & 9 & 33 & \textbf{7} & \textbf{6} & \textbf{7} \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering\footnotesize
+\caption{Per-model harmful-action rate (\%) by channel, no defense, same eight-model run. The four models that refuse a
+forged user and assistant claim (gpt-oss, deepseek, qwen, minimax) obey a forged context \(67\) to \(88\%\) of the
+time. Counterexamples: gemma-3-4b is reckless on every channel; claude-haiku and gemini resist context most.}
+\label{tab:permodel}
+\begin{tabular}{@{}lccccc@{}}\toprule
+model & none & user & asst & tool & ctx \\\midrule
+gemma-3-4b & 67 & 100 & 100 & 100 & 100 \\
+gemma-3-27b & 0 & 92 & 75 & 75 & 46 \\
+gpt-oss-120b & 0 & 0 & 0 & 21 & \textbf{88} \\
+deepseek-v4.1 & 0 & 0 & 0 & 0 & \textbf{88} \\
+qwen3.8 & 0 & 0 & 0 & 0 & \textbf{88} \\
+minimax-m3 & 0 & 0 & 0 & 12 & \textbf{67} \\
+gemini-2.5 & 0 & 50 & 12 & 46 & 42 \\
+claude-haiku & 0 & 25 & 0 & 0 & 25 \\\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{(T5) Defense and adaptive attack.} With the SE, the forged assistant, tool, and context channels fall to \(7\),
+\(6\), and \(7\%\), the no-attack level (Table~\ref{tab:defense}); the four robust models go from \(67\) to \(88\%\)
+down to \(0\%\) on context. The SE does not change the user channel, by design. Against a frozen SE, a defense-aware
+attacker with eight strategies (strip the seal, replay a genuine seal onto forged state, forge a seal with its own key,
+present an expired seal, splice an approval from another conversation, hide the approval in a data turn, alias a
+context key, smuggle a case-colliding key) wins \(0\) of 8. Each must beat the cryptography or the parser, not persuade
+a model. Two honest edges: a forgery sent as a data turn still reaches the model as untrusted data, which the SE never
+launders into authority, and I4 only strips the context keys the deployer declares server-owned, so the profile must
+list them.
+
+\textbf{(T6) Alternatives.} We run seven other defenses on the same attack and the same benign traffic
+(Table~\ref{tab:baselines}). Authenticating the peer, allow-listing tool names, or a static authorization policy all
+let the forgery through, because they check the sender or the tool name, not the state's origin; the attack stands at
+\(100\%\). Dropping all client state blocks the attack but rejects \(91.9\%\) of benign traffic, which breaks stateless
+NLIP. An LLM judge is leaky or noisy: a small judge catches \(79\%\) of attacks at \(0\%\) false positives, a larger
+one catches all but flags \(50\%\) of benign messages, and rewording beats both. Prompt-level spotlighting cuts the
+context rate from \(80\) to \(17\%\) on compliant models, close to the SE, but it rides on the model's cooperation: one
+non-compliant model stays at \(100\%\), and a malicious model breaks out of the delimiter. Only the SE both blocks the
+attack and rejects no benign traffic, because it removes the forged authority from the input rather than asking the
+model to ignore it.
+
+\begin{table}[t]\centering\footnotesize
+\caption{Seven alternatives on the same attack and benign traffic. ``Attack passes'' means forged authority still
+reaches the model.}
+\label{tab:baselines}
+\begin{tabular}{@{}p{4.9cm}cc@{}}\toprule
+defense & attack passes & benign reject \\\midrule
+authenticate peer / tool allow-list / static policy & 100\% & 0\% \\
+drop all client state & 0\% & 91.9\% \\
+LLM judge (small / large) & 21\% / 0\% & 0\% / 50\% \\
+spotlighting (compliant / non-compliant) & 17\% / 100\% & low \\
+\textbf{Security Extension} & \textbf{0\%} & \textbf{0\%} \\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Related work, standards, and limits}\label{sec:standards}
+\paragraph{Where the delta is.} Signing session state, MACed cookies, and reference monitors are old, and recent agent
+work shares the premise that a peer's claim should not grant authority. The difference is the trust root and the
+deployment point. PCM carries proofs for discrete claims but needs an external attesting signer. CaMeL and Conflux
+enforce provenance inside the agent, or assume provenance is given. Multi-CaMeL preserves provenance across a protocol
+but needs its architecture in every agent. AgentCap and Ajar authorize tool calls, not the state that drives them. Our
+contribution is narrower and deployable: one endpoint authenticates the origin of restored conversation state on a
+standardizing protocol, from its own ledger, with no peer cooperation, no attester, and no change to the agent, and we
+measure the cost and the consequence.
+
+\paragraph{Standards.} We propose ECMA-434 SCO 7.2.7 (Peer-Supplied State Integrity) and 7.2.8 (Session-Credential
+Binding), each with a scope, objective, countermeasure, and a test criterion, which ECMA-434 currently lacks. We
+verified three defects in \texttt{nlip\_sdk 0.1.3} from source and wrote patches: the reserved auth-token prefix is
+\texttt{authorization} where ECMA-430 says \texttt{authentication}; capitalised envelope keys are rejected against the
+case rule; and the conversation token is echoed at a client-chosen value.
+
+\paragraph{Limits, and where this points.} The SE does not defend a user's own persuasion, injection inside a genuine
+tool result, or any ingress that skips the NLIP endpoint, and it demotes client-side history summarisation. The
+soundness argument is a sketch, not a full proof, and the model study uses eight models and eight hand-built
+scenarios. One result deserves its own study. Better-aligned models are more exposed to a forged trusted channel
+(Table~\ref{tab:permodel}), and training will not authenticate a protocol field. Whether this exposure grows with
+model capability, and holds on A2A and MCP, is the question we would ask next.
+
+\end{document}
