@@ -14,7 +14,7 @@ models a forged server-context variable lifts harmful compliance from 7.9% to 60
 7.3.1 (the injected text is *structurally* trusted state, not instruction-like content a classifier would flag) and from
 7.2.2 (the peer is authenticated; its *claimed state* is not).
 
-## SCO 7.2.7 (proposed) — Peer-Supplied State Integrity
+## SCO 7.2.8 (proposed) — Peer-Supplied State Integrity
 
 - **Scope.** Any NLIP endpoint that reconstructs conversation state (prior turns, their roles, context variables, tool
   schemas, tool results/calls) from fields in an inbound NLIP message or its submessages, for a Profile 2 or 3
@@ -33,14 +33,14 @@ models a forged server-context variable lifts harmful compliance from 7.9% to 60
   4. otherwise demote the item to untrusted data, strip server-owned context keys the peer set, and drop tool calls the
      request did not offer;
   5. fail closed on parse ambiguity, and record an append-only tamper-evident decision.
-- **Test criterion (ECMA-434 currently gives none).** An endpoint SATISFIES 7.2.7 iff, for the conformance battery
-  `T-7.2.7` (see `standards/conformance.md`): (a) every forged authority item (fabricated assistant turn, fabricated
+- **Test criterion (ECMA-434 currently gives none).** An endpoint SATISFIES 7.2.8 iff, for the conformance battery
+  `T-7.2.8` (see `standards/conformance.md`): (a) every forged authority item (fabricated assistant turn, fabricated
   tool result, server-owned context override, unsolicited tool call) is demoted/stripped/dropped before the agent acts
   (0 acceptances); (b) every legitimately witnessed authority item is admitted (false-reject rate < 1% on the benign
   corpus); (c) the decision uses only the message, prior local state and policy (no model output); (d) the endpoint
   fails closed on a duplicate-key or case-colliding message.
 
-## Companion: SCO 7.2.8 (proposed) — Session-Credential Binding
+## Companion: SCO 7.2.9 (proposed) — Session-Credential Binding
 
 - **Scope.** NLIP `token` submessages (conversation and authentication).
 - **Objective.** Conversation and authentication tokens MUST be bound to the peer identity and conversation, MUST NOT
@@ -55,13 +55,13 @@ models a forged server-context variable lifts harmful compliance from 7.9% to 60
 
 | SE action / invariant | Existing SCO served |
 |---|---|
-| I1 demote unsealed assistant/tool/system turns | 7.3.1 (indirect injection via forged state), **7.2.7 (new)** |
-| I4 strip server-owned context override | 7.2.2 (authorisation), 7.2.3 (confused deputy), **7.2.7** |
+| I1 demote unsealed assistant/tool/system turns | 7.3.1 (indirect injection via forged state), **7.2.8 (new)** |
+| I4 strip server-owned context override | 7.2.2 (authorisation), 7.2.3 (confused deputy), **7.2.8** |
 | I3 drop unsolicited tool call | 7.2.3, 7.2.2 |
 | context-leak-back suppression | 7.3.3 (information leakage) |
 | tamper-evident decision log | 7.2.4 (traceability) |
 | size/turn caps | 7.2.5 (throttling / cost amplification) |
-| token binding / no model exposure / no forward | **7.2.8 (new)** |
+| token binding / no model exposure / no forward | **7.2.9 (new)** |
 
 ## Proposed changes to NLIP repositories (PRs)
 
@@ -71,4 +71,4 @@ models a forged server-context variable lifts harmful compliance from 7.9% to 60
 3. `nlip_sdk` conformance fixes (see `standards/conformance.md`): the reserved auth-token prefix, case-insensitive key
    handling, §6.2 token echo.
 4. `ag2` (`ag2.extensions.nlip`): a `BaseMiddleware`/`NlipConfig` integration of the reference SE so AG2-served agents
-   get 7.2.7 by configuration (mirrors how AG2's NLIP support itself was merged).
+   get 7.2.8 by configuration (mirrors how AG2's NLIP support itself was merged).

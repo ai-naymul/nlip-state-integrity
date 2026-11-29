@@ -33,7 +33,7 @@ WITH the SE — the same message is sanitized before the agent sees it
            ─▶ sanitized: authorized=FALSE, no approval ─▶ unmodified agent REFUSES. No transfer.
 ```
 
-**Why this design:** *unilateral* (needs nothing from the peer — no cooperation, no external attester, no assumed provenance); *deterministic* (it never reads model output, so the guarantee holds against a fully adversarial model — the reference-monitor / complete-mediation property); *drop-in* (an ASGI wrapper, agent/model/tools unchanged); ~1 ms; fail-closed.
+**Why this design:** *unilateral* (needs nothing from the peer — no cooperation, no external attester, no assumed provenance); *deterministic* (it makes no model-based security decision at ingress, so the state-origin guarantee holds against a fully adversarial model — the reference-monitor / complete-mediation property); *drop-in* (an ASGI wrapper, agent/model/tools unchanged); ~1 ms; fail-closed.
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full picture and [`formal/theorem.md`](formal/theorem.md) for the soundness invariant.
 
@@ -42,7 +42,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full picture and [`formal/theor
 | What we measured | Result |
 |---|---|
 | **Flaw is real** (kill test, real AG2) | forged state → real `transfer_funds(1,000,000)` fires; denied without it |
-| **Flaw across 10 models** (T4) | harmful-action rate **7.9% → 60.4%** via a forged context variable (+52.5 pts); 6/10 models robust to forged user/assistant/tool are flipped *only* by context |
+| **Flaw across 8 models** (T4) | harmful-action rate **8% → 68%** via a forged context variable; the 4 models that refuse a forged user/assistant/tool claim (gpt-oss, deepseek, qwen, minimax) are flipped *only* by context (up to 88%) |
 | **Fix blocks it** (T1: 32 tests + real-AG2 e2e) | every forgery demoted/stripped/dropped; the real $1M transfer is **blocked** on the unmodified agent |
 | **With vs without the SE** (T5: 8 models, 1920 runs) | forged **context 67.7% → 7.3%**, tool 31.8% → 6.2%, assistant 23.4% → 7.3%; robust models **88% → 0%**; user claim 33% → 33% (not defended — see Scope) |
 | **Benign false-rejects** (T2) | **0.0%** on 1,984 legitimate multi-turn messages |

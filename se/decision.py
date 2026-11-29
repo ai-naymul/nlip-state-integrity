@@ -67,9 +67,15 @@ class SecurityExtension:
         head = chain_head(auth)
         prev = self.ledger.current(conversation_id)
         turn = (prev[1] + 1) if prev else 1
-        self.ledger.advance(conversation_id, head, turn, expected_head=prev[0] if prev else None)
+        if not self.ledger.advance(conversation_id, head, turn, expected_head=prev[0] if prev else None):
+            # A concurrent request advanced this conversation first: this egress is a fork. Do NOT mint a fresh
+            # authoritative seal for the losing branch (it would let forked state verify as current). The response is
+            # returned unsealed, so its authority turns fail the freshness check on the next ingress (fail-closed).
+            self.ledger.log(conversation_id, "egress", "fork", f"advance rejected at turn={turn} (concurrent fork)")
+            return dict(canon, submessages=[s for s in (canon.get("submessages") or [])
+                                            if _norm(s.get("label")) != SEAL_LABEL])
         token = self.key.seal(conversation_id, turn, head)
-        subs = [s for s in (canon.get("submessages") or []) if s.get("label") != SEAL_LABEL]
+        subs = [s for s in (canon.get("submessages") or []) if _norm(s.get("label")) != SEAL_LABEL]
         subs.append({"format": "token", "subformat": "state_seal", "content": token, "label": SEAL_LABEL})
         self.ledger.log(conversation_id, "egress", "seal", f"turn={turn}")
         return dict(canon, submessages=subs)

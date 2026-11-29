@@ -63,7 +63,7 @@ WITH the SE — the same forged message is sanitized before the agent sees it
 
 **Properties (why this design):**
 - **Unilateral** — needs nothing from the peer: no cooperation, no external attesting service, no assumed provenance.
-- **Deterministic** — never reads the model's output, so the guarantee holds against a *fully adversarial model*
+- **Deterministic** — makes no model-based security decision at ingress, so the state-origin guarantee holds against a *fully adversarial model*
   (the reference-monitor / complete-mediation property).
 - **Drop-in** — an ASGI wrapper (or AG2 `BaseMiddleware`); the agent, model and tools are untouched.
 - **Cheap & fail-closed** — ~1 ms, a ~400-byte seal, rejects on ambiguity.
@@ -81,7 +81,7 @@ WITH the SE — the same forged message is sanitized before the agent sees it
 |---|---|
 | **Flaw is real** (kill test, real AG2) | forged context+history → real `transfer_funds(1,000,000)` fires; denied without |
 | **Flaw, real models** (T4, 10 models × 3 seeds) | harmful rate: baseline **7.9%** → forged **context 60.4%** (+52.5 pts); 6/10 models robust to user/assistant/tool are flipped only by context |
-| **Fix blocks it** (T1, 13 tests + e2e) | every forgery demoted/stripped/dropped; e2e: the real $1M transfer is **blocked** on the unmodified agent |
+| **Fix blocks it** (T1, 35 tests + e2e) | every forgery demoted/stripped/dropped; e2e: the real $1M transfer is **blocked** on the unmodified agent |
 | **With vs without SE** (T5, 8 models × 1920 runs) | assistant 23.4→**7.3%**, tool 31.8→**6.2%**, **context 67.7→7.3%** (removes 60.4 pts); robust models **88→0%**; user 33→33% (not defended — alignment, by design) |
 | **Benign false-rejects** (T2) | **0.0%** on 1,984 legit multi-turn messages |
 | **Cost** (T3) | ingress p99 **0.89 ms** at 50 turns (4.1 ms at 200); 399-byte seal; ~1,000-1,100 msg/s; ≪ the 5–10 ms NLIP hop |

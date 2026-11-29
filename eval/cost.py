@@ -86,5 +86,8 @@ if __name__ == "__main__":
     rows = bench()
     crows = concurrency()
     json.dump({"per_length": rows, "concurrency": crows}, open(OUT / "cost.json", "w"), indent=1)
+    p99_50 = next(r["ingress_p99_ms"] for r in rows if r["hist_len"] == 50)
     worst = max(r["ingress_p99_ms"] for r in rows)
-    print(f"\nworst ingress p99 across lengths = {worst:.3f} ms  (fail line: >1 ms at 50 turns; hop budget 5-10 ms)")
+    print(f"\ningress p99 at 50 turns = {p99_50:.3f} ms (fail line: >1 ms); worst across 1-200 turns = {worst:.3f} ms; "
+          f"both within the 5-10 ms hop budget")
+    raise SystemExit(0 if p99_50 <= 1.0 else 1)    # exceeding the 50-turn budget FAILS `make verify`

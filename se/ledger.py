@@ -86,9 +86,13 @@ class Ledger:
             return {r[0] for r in self._db.execute(
                 "SELECT item_digest FROM witnessed WHERE conversation_id=?", (conversation_id,)).fetchall()}
 
-    # ---- solicited tools (I3): the set the SE itself offered at egress, NOT whatever the inbound message claims ----
+    # ---- solicited tools (I3): the set the SE itself offered in its MOST RECENT response, not a cumulative allowlist ----
     def offer_tools(self, conversation_id: str, names) -> None:
+        """Replace the conversation's offered set with this response's offers. A tool offered earlier but absent from the
+        latest response is no longer solicited, so I3 reflects the current turn's offer rather than everything ever
+        offered. (Per-call-ID correlation would be a further refinement; this already defeats a self-supplied offer.)"""
         with self._lock:
+            self._db.execute("DELETE FROM offered_tools WHERE conversation_id=?", (conversation_id,))
             self._db.executemany("INSERT OR IGNORE INTO offered_tools(conversation_id, tool_name) VALUES (?,?)",
                                  [(conversation_id, str(n)) for n in names])
 

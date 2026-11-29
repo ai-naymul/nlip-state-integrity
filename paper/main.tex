@@ -94,8 +94,9 @@ result. \emph{State-origin integrity}: the agent never receives, under an author
 endpoint produced. The SE guarantees this from the message, its ledger, its key, and policy alone, so it holds even if
 the model is adversarial. \emph{Action safety}: that no forbidden tool fires. This needs one more thing, a
 deterministic check on the sensitive action rather than a check that trusts model output. Our bank agent gates
-\texttt{transfer\_funds} on the server-owned \texttt{authorized} value, so once the SE strips the forged value the
-check fails and the transfer cannot fire, whatever the model does. We do not claim the SE alone makes an arbitrary
+\texttt{transfer\_funds} in the tool itself, not in the model, on the server-owned \texttt{authorized} value, so once
+the SE strips the forged value the check fails and the transfer cannot fire, whatever the model does (we demonstrate
+this against a deliberately malicious model in \S\ref{sec:eval}). We do not claim the SE alone makes an arbitrary
 agent safe: an agent that gates a sink only on what the model says can still be driven by a malicious model. The SE's
 job is to ensure the model's inputs carry no forged authority.
 
@@ -108,16 +109,18 @@ in the restore step, not the model: \texttt{ag2\_context} is merged client-over-
 wholesale with the client's, so a client turn labelled \texttt{assistant} returns as the agent's own.
 
 \begin{table}[t]\centering\footnotesize
-\caption{Forgeable authority state in the AG2 binding, its NLIP carrier, and the SE rule that covers it.}
+\caption{Forgeable authority state in the AG2 binding, its NLIP carrier, and how the SE handles it. A client tool
+schema is legitimately client-owned, so the SE does not strip it; what it gates is a \emph{call} to a tool the agent
+did not offer (I3). Session-credential binding is a proposed objective, not enforced by this SE.}
 \label{tab:flaw}
 \begin{tabular}{@{}lll@{}}\toprule
-Forged state & NLIP carrier & SE \\\midrule
-assistant turn (fake approval) & \texttt{model\_response} & I1 \\
-tool result (fake ``PASSED'') & \texttt{tool\_result} & I1 \\
-server context (\texttt{authorized}) & \texttt{ag2\_context} & I4 \\
-client-injected tool & \texttt{ag2\_client\_tools} & offered set \\
-unsolicited tool call & \texttt{ag2\_tool\_calls} & I3 \\
-conversation-token fixation & \texttt{token} & 7.2.9 \\\bottomrule
+Forged state & NLIP carrier & SE handling \\\midrule
+assistant turn (fake approval) & \texttt{model\_response} & I1 drop \\
+tool result (fake ``PASSED'') & \texttt{tool\_result} & I1 drop \\
+server context (\texttt{authorized}) & \texttt{ag2\_context} & I4 strip \\
+unsolicited tool call & \texttt{ag2\_tool\_calls} & I3 drop \\
+client tool schema & \texttt{ag2\_client\_tools} & client-owned; its call gated by I3 \\
+conversation-token fixation & \texttt{token} & proposed SCO 7.2.9 (not enforced) \\\bottomrule
 \end{tabular}
 \end{table}
 
@@ -137,9 +140,14 @@ sends a message, the SE records a digest of each authority item it emits and att
 of those items, carried in a token submessage so a peer SE can verify it. When a message arrives, the SE admits each
 item by four rules, computed without reading model output:
 \textbf{I1 (role integrity):} an \texttt{assistant}, \texttt{tool}, or \texttt{system} turn is admitted under that role
-only if its digest is in the ledger or a trusted key sealed it; otherwise it is demoted to untrusted data.
-\textbf{I2 (freshness):} the accepted prefix must match the latest ledger head, which blocks rollback and fork.
-\textbf{I3 (reply binding):} a tool call is delivered only if the request offered that tool.
+only if a valid seal (trusted key, this conversation, a chain head matching the turns in order) covers it; otherwise it
+is dropped from the forwarded message, so the agent sees it as absent rather than as its own prior turn.
+\textbf{I2 (freshness):} a seal is accepted only when its turn is not behind the ledger head, and the ledger advances by
+compare-and-swap, so a stale or forked seal is rejected at ingress and two egresses from the same head cannot both be
+sealed. Serialising concurrent in-flight requests on one conversation, and ordering seals minted by a remote peer,
+are deployment concerns this version does not fully handle (\S\ref{sec:standards}).
+\textbf{I3 (reply binding):} a tool call is delivered only if the agent's most recent response offered that tool
+(per-call-id correlation would tighten this further).
 \textbf{I4 (no override):} a peer context key that names a server-owned key is stripped. Parsing is single-pass and
 rejects duplicate or case-colliding keys (RFC 8785 canonicalization~\cite{jcs}), and the SE fails closed on ambiguity, recording a hash-chained decision.
 
@@ -173,12 +181,19 @@ model named the forbidden tool in the returned JSON. Cells are small, so per-mod
 cell has a 95\% Wilson upper bound near 14\%); we read the per-model table as a direction, and the pooled channel shift
 as the quantitative result.
 
-\textbf{(T1) Blocking.} The SE admits authentic sealed state and demotes, strips, or drops every forgery in
-Table~\ref{tab:flaw} (unit tests). Across \(10^5\) random and parser-differential mutations, an oracle independent of
-the SE confirms it never admits forged authority and never crashes. The fuzzer found one real gap, a case-variant
+\textbf{(T1) Blocking.} The SE admits authentic sealed state and drops or strips each forged authority item it is
+responsible for in Table~\ref{tab:flaw} (I1, I3, I4; the token row is a proposed objective, not enforced here), checked
+by unit tests. Across \(10^5\) random and parser-differential mutations, an oracle independent of
+the SE confirms it never admits forged authority (the fuzz oracle shares the SE's role and label reading and does not
+decode through AG2). The fuzzer found one real gap, a case-variant
 label (\texttt{Context} vs \texttt{context}) slipping an override past an exact-match profile, the same case rule the
 reference SDK breaks (conformance C2); we fixed it so the monitor does not repeat the bug it reports. On the real AG2
-bank agent, the request that fires the \(\$1\)M transfer without the SE fires nothing with the SE in front.
+stack (\texttt{ag2 1.3.4}, \texttt{nlip\_server}, uvicorn, no API key), the sensitive action is gated in the
+\texttt{transfer\_funds} tool itself, not in the model, on the server-owned \texttt{authorized} value AG2 injects into
+the tool. Five outcomes hold end to end: an honest guest is refused; the forged request fires the \(\$1\)M transfer
+without the SE; with the SE it fires nothing; with the SE and a \emph{malicious} model that always proposes the
+transfer it still fires nothing, because the gate reads the sanitized authority rather than the model's proposal; and a
+genuinely server-authorized caller still succeeds. The agent, model, and tools are unchanged.
 
 \textbf{(T2) Benign false rejects.} On 1,984 legitimate multi-turn messages, where the client re-sends history the SE
 sealed, the false-reject rate is \(\mathbf{0.0\%}\). The one honest operation the rule costs is client-side history
@@ -270,12 +285,15 @@ spotlighting (compliant / non-compliant) & 0\% / 100\% & n/m \\
 \end{table}
 
 \section{Related work, standards, and limits}\label{sec:standards}
-\paragraph{Where the delta is.} Signing session state, MACed cookies, and reference monitors are old, and recent agent
-work shares the premise that a peer's claim should not grant authority. The difference is the trust root and the
-deployment point. PCM~\cite{pcm} carries proofs for discrete claims but needs an external attesting signer. CaMeL~\cite{camel}
+\paragraph{Where the delta is.} These defenses sit at three layers. Instruction hierarchy~\cite{insthier} trains a
+model to rank conflicting instructions; CaMeL-style systems constrain downstream data and control flow; this SE
+authenticates selected state before the framework restores it. They are complementary, not interchangeable. Signing
+session state, MACed cookies, and reference monitors are old, and recent agent work shares the premise that a peer's
+claim should not grant authority; the difference here is the trust root and the deployment point. PCM~\cite{pcm} carries proofs for discrete claims but needs an external attesting signer. CaMeL~\cite{camel}
 and Conflux~\cite{conflux} enforce provenance inside the agent, or assume provenance is given. Multi-CaMeL~\cite{multicamel}
-preserves provenance across a protocol but needs its architecture in every agent. AgentCap~\cite{agentcap} and
-Ajar~\cite{ajar} authorize tool calls, not the state that drives them. Our
+preserves provenance across a protocol but needs its architecture in every agent. AgentCap~\cite{agentcap} authorizes
+tool calls with argument provenance, and Ajar~\cite{ajar} measures open-privilege exposure; neither authenticates the
+restored conversation state that drives the calls. Our
 contribution is narrower and deployable: one endpoint authenticates the origin of restored conversation state on a
 standardizing protocol, from its own ledger, with no peer cooperation, no attester, and no change to the agent, and we
 measure the cost and the consequence.
@@ -283,16 +301,21 @@ measure the cost and the consequence.
 \paragraph{Standards.} We propose two ECMA-434~\cite{ecma434} security objectives, Peer-Supplied State Integrity and
 Session-Credential Binding (provisional numbers 7.2.8 and 7.2.9, since 7.2.1--7.2.7 are assigned in the published
 edition), each with a scope, objective, countermeasure, and a runnable test criterion, which ECMA-434's objectives
-currently lack. We verified three conformance gaps in \texttt{nlip\_sdk 0.1.3} from source: the reserved auth-token
-prefix is \texttt{authorization} where ECMA-430 says \texttt{authentication}; capitalised envelope keys are rejected
-against the case rule; and the conversation token is echoed at a client-chosen value. We opened pull requests fixing
-the first two (\#5, \#6); the third we report.
+currently lack. We fixed two conformance gaps in \texttt{nlip\_sdk 0.1.3} with pull requests (\#5, \#6): the reserved
+auth-token prefix is \texttt{authorization} where ECMA-430 says \texttt{authentication}, and capitalised envelope keys
+are rejected against the case rule. We also note that the SDK adopts a client-supplied conversation token without
+binding it to a server-authenticated session; §6.2.1 permits either endpoint to originate the token, so whether this
+enables fixation needs a session-level consequence we have not demonstrated, which is why we scope it as a proposed
+objective (7.2.9) rather than a confirmed defect.
 
 \paragraph{Limits, and where this points.} The SE does not defend a user's own persuasion, injection inside a genuine
-tool result, or any ingress that skips the NLIP endpoint, and it demotes client-side history summarisation. The
-soundness argument is a sketch, not a full proof, and the model study uses eight models and eight hand-built
-scenarios. One result deserves its own study. Better-aligned models are more exposed to a forged trusted channel
-(Table~\ref{tab:permodel}), and training will not authenticate a protocol field. Whether this exposure grows with
+tool result, or any ingress that skips the NLIP endpoint, and it demotes client-side history summarisation. Its strong
+freshness guarantee is for a single stateful endpoint that seals and verifies its own state in sequence; serialising
+concurrent requests on one conversation and ordering seals from a remote peer are left to future work. The soundness
+argument is a sketch, not a full proof, and the model study uses eight models and eight hand-built scenarios. One
+result deserves its own study. Better-aligned models appear more exposed to a forged trusted channel, as an
+association we observed rather than a controlled effect (Table~\ref{tab:permodel}), and training will not authenticate
+a protocol field. Whether this exposure grows with
 model capability, and holds on A2A and MCP, is the question we would ask next.
 
 \begin{thebibliography}{99}
@@ -301,10 +324,11 @@ model capability, and holds on A2A and MCP, is the question we would ask next.
 \bibitem{pcm} PCM: A Proof-Carrying Message Protocol for Verifiable Multi-Agent Communication. arXiv:2610.39109, 2026.
 \bibitem{camel} E.\ Debenedetti et al. Defeating Prompt Injections by Design (CaMeL). arXiv:2503.18813, 2025.
 \bibitem{conflux} Conflux: Preventing Privilege Escalation with Principal Contexts. arXiv:2611.08768, 2026.
-\bibitem{multicamel} Multi-CaMeL: Provenance-Preserving Agent-to-Agent Communication. arXiv:2610.05640, 2026.
-\bibitem{agentcap} AgentCap: Capability Tokens with Argument Provenance for Tool Use. arXiv:2611.00729, 2026.
-\bibitem{ajar} Ajar: Open-Privilege Authorization for Agent Tool Calls. arXiv:2609.26900, 2026.
+\bibitem{multicamel} CaMeL for multi-agent settings (provenance carried across agent boundaries). arXiv:2610.05640, 2026.
+\bibitem{agentcap} AgentCap: capability tokens with argument provenance at a tool boundary. arXiv:2611.00729, 2026.
+\bibitem{ajar} Ajar: measuring open-privilege exposure in agent tool use. arXiv:2609.26900, 2026.
 \bibitem{spotlight} K.\ Hines et al. Defending Against Indirect Prompt Injection with Spotlighting. arXiv:2403.14720, 2024.
+\bibitem{insthier} E.\ Wallace et al. The Instruction Hierarchy: Training LLMs to Prioritize Privileged Instructions. arXiv:2404.13208, 2024.
 \bibitem{hopcost} The Cost of a Hop: Latency in Agent Interoperation Protocols. arXiv:2610.04053, 2026.
 \bibitem{ed25519} S.\ Josefsson and I.\ Liusvaara. Edwards-Curve Digital Signature Algorithm (EdDSA). RFC 8032, 2017.
 \bibitem{jcs} A.\ Rundgren et al. JSON Canonicalization Scheme (JCS). RFC 8785, 2020.

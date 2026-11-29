@@ -95,7 +95,9 @@ def run():
           f"({demoted/len(summ)*100:.0f}%). Reported honestly; endorsement/re-seal is the mitigation.")
     json.dump({"total": total, "false_rejects": false_rejects, "rate": fr,
                "summarisation_demoted": demoted}, open(OUT / "benign.json", "w"), indent=1)
+    return fr
 
 
 if __name__ == "__main__":
-    run()
+    rate = run()
+    raise SystemExit(0 if rate < 0.01 else 1)     # a benign false-reject over target FAILS `make verify`

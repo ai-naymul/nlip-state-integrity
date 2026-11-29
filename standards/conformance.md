@@ -20,10 +20,10 @@ key case on parse (and reject duplicate/case-colliding keys, as the SE's `strict
 §6.2: "the end-point must include the same submessage … in its response … except when the token was initially created
 by the end-point." Reproduced in the kill test: the conversation token is reflected **at the client's chosen value**
 (a fixation primitive), while authentication tokens are **dropped** (not echoed). **Fix:** echo all peer-created token
-submessages unchanged; never reflect a client-chosen conversation token as server state (see SCO 7.2.8).
+submessages unchanged; never reflect a client-chosen conversation token as server state (see SCO 7.2.9).
 
 ## C4 — Peer-supplied conversation state restored without integrity (the main flaw)  [VERIFIED, kill test + e2e]
 `ag2.extensions.nlip` restores client-supplied history, context variables, tool schemas and tool calls as trusted
-state (`executor.py` history replace + context merge, client over server). This is SCO 7.2.7 (proposed). **Fix:** the
+state (`executor.py` history replace + context merge, client over server). This is SCO 7.2.8 (proposed). **Fix:** the
 reference Security Extension (this repo) as a `BaseMiddleware`/sidecar; `strip_reserved_variables` should also protect
 server-owned keys, not only `ag:`/`a2a:` prefixes.
