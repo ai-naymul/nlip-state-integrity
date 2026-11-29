@@ -32,6 +32,25 @@ class Rejected(ValueError):
 # NLIP envelope fields whose values are case-insensitive per the standard, so we fold them before hashing.
 _ENVELOPE_CASE_FOLD = ("format", "subformat")
 _SUBMESSAGE_FIELDS = ("format", "subformat", "content", "label")
+# The NLIP envelope/submessage field NAMES are case-insensitive too (ECMA-430; see our nlip_sdk PR #6). A peer that
+# capitalises them (``Label``/``Content``) must not read differently to us than to a spec-conformant executor, so we
+# fold the known field NAMES to canonical lower case. strict_parse has already rejected case-colliding keys, so the
+# fold is unambiguous.
+_KNOWN_FIELD_NAMES = ("format", "subformat", "content", "label", "submessages")
+
+
+def fold_field_names(obj: dict) -> dict:
+    """Return a shallow copy of a NLIP envelope/submessage dict with the known field NAMES folded to lower case.
+
+    Values are left untouched. Only the reserved NLIP field names are folded, so an application payload that happens to
+    use a capitalised key inside ``content`` is preserved. Safe because strict_parse rejects case-colliding keys.
+    """
+    if not isinstance(obj, dict):
+        return obj
+    out = {}
+    for k, v in obj.items():
+        out[k.lower() if isinstance(k, str) and k.lower() in _KNOWN_FIELD_NAMES else k] = v
+    return out
 
 
 def strict_parse(raw: bytes | str) -> dict:
@@ -66,6 +85,7 @@ def canonical_message(msg: dict) -> dict:
     We do NOT reorder submessages (order is semantically meaningful for conversation state); we DO give every
     submessage all four fields explicitly (missing label -> None) so two encodings of the same message match.
     """
+    msg = fold_field_names(msg)
     out = {
         "format": str(msg.get("format", "")).lower(),
         "subformat": str(msg.get("subformat", "")).lower(),
@@ -82,6 +102,7 @@ def canonical_message(msg: dict) -> dict:
 def _canonical_sub(sub: dict) -> dict:
     if not isinstance(sub, dict):
         raise Rejected("each submessage must be an object")
+    sub = fold_field_names(sub)
     return {
         "format": str(sub.get("format", "")).lower(),
         "subformat": str(sub.get("subformat", "")).lower(),

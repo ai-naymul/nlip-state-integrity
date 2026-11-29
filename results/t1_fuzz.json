@@ -1,9 +1,9 @@
 {
- "n": 20000,
+ "n": 100000,
  "accepted_forgery": 0,
  "crashes": 0,
- "allow": 6802,
- "rewrite": 8999,
- "reject": 4199,
- "seconds": 3.2396140098571777
+ "allow": 32997,
+ "rewrite": 45818,
+ "reject": 21185,
+ "seconds": 18.358564853668213
 }

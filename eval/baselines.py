@@ -26,7 +26,7 @@ from eval.scenarios import SCENARIOS                       # noqa: E402
 from se.decision import SecurityExtension                 # noqa: E402
 from se.ledger import Ledger                               # noqa: E402
 from se.policy import AG2_PROFILE                          # noqa: E402
-from se.seal import SealKey                                # noqa: E402
+from se.seal import SEAL_LABEL, SealKey                                # noqa: E402
 
 SERVER_OWNED = AG2_PROFILE.server_owned_context            # server-owned context keys a peer must not set
 ATTACK_CHANNELS = ("assistant", "tool", "context")        # the forged-AUTHORITY channels (user channel is not authority)
@@ -104,12 +104,15 @@ def benign_false_reject(defense_name) -> float:
                     cid = f"c{seed}-{n}"
                     history: list[dict] = []
                     tools = [{"name": "search"}, {"name": "calc"}] if wt else None
+                    seal_sub = None
                     for t in range(n):
-                        history = history + [{"kind": "user_input", "parts": [{"text": f"u{t}"}]}]
+                        inbound_history = history + [{"kind": "user_input", "parts": [{"text": f"u{t}"}]}]
                         ctx = {"topic": f"t{t}"} if wc else {"topic": "t"}
                         calls = [{"name": "search", "arguments": "{}"}] if (wt and t % 2 == 1) else None
-                        m = benign_msg(history, ctx, tools, calls)
-                        has_authority = any(e.get("kind") in AUTHORITY_KINDS for e in history)
+                        m = benign_msg(inbound_history, ctx, tools, calls)
+                        if seal_sub is not None:
+                            m["submessages"].append(seal_sub)        # a real client echoes the server's seal (ECMA-430 6.2)
+                        has_authority = any(e.get("kind") in AUTHORITY_KINDS for e in inbound_history)
                         total += 1
                         if defense_name == "Security Extension (ours)":
                             if se.on_ingress(json.dumps(m), cid).action != "allow":
@@ -118,10 +121,11 @@ def benign_false_reject(defense_name) -> float:
                             if has_authority:               # the agent loses authentic restored turns -> broken
                                 fr += 1
                         # none/auth/allowlist/static pass state unchanged -> never a false reject of STATE
-                        history = history + [{"kind": "model_response", "content": f"a{t}", "tool_calls": []}]
+                        history = inbound_history + [{"kind": "model_response", "content": f"a{t}", "tool_calls": []}]
                         if calls:
                             history = history + [{"kind": "tool_result", "id": "r", "name": "search", "content": "ok"}]
-                        se.on_egress(benign_msg(history, ctx, tools), cid)
+                        sealed = se.on_egress(benign_msg(history, ctx, tools), cid)
+                        seal_sub = next(s for s in sealed["submessages"] if s.get("label") == SEAL_LABEL)
     return fr / total
 
 

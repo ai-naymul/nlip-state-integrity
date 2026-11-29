@@ -66,11 +66,40 @@ class SEMiddleware:
             sent["done"] = True
             return {"type": "http.request", "body": new_body, "more_body": False}
 
+        # Egress: buffer the agent's response and SEAL it, so its authority turns are witnessed and the next turn's
+        # echoed history verifies. Without this the deployment would never establish the witnessed state the ingress
+        # check relies on. (Buffers the whole response; a streaming deployment would seal on the final chunk.)
+        resp = {"start": None, "body": b""}
+        async def patched_send(event):
+            if event["type"] == "http.response.start":
+                resp["start"] = event
+            elif event["type"] == "http.response.body":
+                resp["body"] += event.get("body", b"")
+                if event.get("more_body", False):
+                    return
+                out_body = self._seal_response(resp["body"], cid)
+                start = resp["start"] or {"type": "http.response.start", "status": 200, "headers": []}
+                headers = [(k, v) for (k, v) in start.get("headers", []) if k.lower() != b"content-length"]
+                headers.append((b"content-length", str(len(out_body)).encode()))
+                await send({**start, "headers": headers})
+                await send({"type": "http.response.body", "body": out_body, "more_body": False})
+            else:
+                await send(event)
+
         # fix the content-length header for the rewritten body
         scope = dict(scope)
         scope["headers"] = [(k, v) for (k, v) in scope.get("headers", []) if k.lower() != b"content-length"]
         scope["headers"].append((b"content-length", str(len(new_body)).encode()))
-        return await self.app(scope, patched_receive, send)
+        return await self.app(scope, patched_receive, patched_send)
+
+    def _seal_response(self, body: bytes, cid: str) -> bytes:
+        """Seal an outbound NLIP response so its authority turns are witnessed. A non-NLIP or unparseable response is
+        forwarded unchanged (the SE never breaks the app's own error/non-NLIP replies)."""
+        try:
+            sealed = self.se.on_egress(strict_parse(body), cid)
+            return json.dumps(sealed).encode()
+        except Exception:
+            return body
 
 
 async def _reject(send, message: str):

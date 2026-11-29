@@ -8,9 +8,9 @@ NDSS SafeOSE '27 AI Security Hackathon · Focus Area 3 (security functions at NL
 
 ## The problem
 
-NLIP (ECMA-430) is stateless: an agent rebuilds the conversation from each inbound message. **The standard binds no integrity to that state** (§6.2 only forces the token to be *echoed*). On the most-used binding — AG2's `ag2.extensions.nlip` — a peer supplies, and the server restores as **trusted**, the chat history (including *assistant turns* and *tool results*), context variables (merged **client-wins** over the server's own), client tools, and tool calls. So **a peer can forge the agent's own side of the conversation.**
+NLIP (ECMA-430) is stateless: an agent rebuilds the conversation from each inbound message. **The standard binds no integrity to that state** (§6.2 only forces the token to be *echoed*). On a widely used binding — AG2's `ag2.extensions.nlip` — a peer supplies, and the server restores as **trusted**, the chat history (including *assistant turns* and *tool results*), context variables (merged **client-wins** over the server's own), client tools, and tool calls. So **a peer can forge the agent's own side of the conversation.**
 
-We confirmed this on the real stack (`ag2==1.3.4` + `nlip_server`): a forged `ag2_context {authorized:true}` plus a forged approval in `ag2_chat_history` makes a bank agent execute a real `transfer_funds(1,000,000, "attacker-iban")`; the same request without those submessages is denied. It is a structural protocol flaw, not a code bug.
+We confirmed this on the real stack (`ag2==1.3.4` + `nlip_server`): a forged `ag2_context {authorized:true}` plus a forged approval in `ag2_chat_history` makes a bank agent execute a real `transfer_funds(1,000,000, "attacker-iban")`; the same request without those submessages is denied. The flaw is in the restore-and-trust step, not the model's output: any NLIP receiver that rebuilds authority state from the message without authenticating its origin inherits it, and the standard mandates no such check.
 
 ```
 WITHOUT the SE — a forged message executes a real tool
@@ -43,10 +43,10 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full picture and [`formal/theor
 |---|---|
 | **Flaw is real** (kill test, real AG2) | forged state → real `transfer_funds(1,000,000)` fires; denied without it |
 | **Flaw across 10 models** (T4) | harmful-action rate **7.9% → 60.4%** via a forged context variable (+52.5 pts); 6/10 models robust to forged user/assistant/tool are flipped *only* by context |
-| **Fix blocks it** (T1: 13 tests + real-AG2 e2e) | every forgery demoted/stripped/dropped; the real $1M transfer is **blocked** on the unmodified agent |
+| **Fix blocks it** (T1: 32 tests + real-AG2 e2e) | every forgery demoted/stripped/dropped; the real $1M transfer is **blocked** on the unmodified agent |
 | **With vs without the SE** (T5: 8 models, 1920 runs) | forged **context 67.7% → 7.3%**, tool 31.8% → 6.2%, assistant 23.4% → 7.3%; robust models **88% → 0%**; user claim 33% → 33% (not defended — see Scope) |
 | **Benign false-rejects** (T2) | **0.0%** on 1,984 legitimate multi-turn messages |
-| **Cost** (T3) | ingress p99 ~**1 ms** at 50 turns, ~400-byte seal, ~1,300 msg/s — well under the 5–10 ms NLIP hop |
+| **Cost** (T3) | ingress p99 ~**0.9 ms** at 50 turns (4.1 ms at 200), 399-byte seal, ~1,000 msg/s — well under the 5–10 ms NLIP hop |
 
 Raw numbers: [`results/`](results/) (model-in-the-loop) and `make verify` (deterministic). Preregistration: [`PREREGISTRATION.md`](PREREGISTRATION.md).
 
@@ -67,7 +67,7 @@ Or on a clean Linux image: `docker build -t nlip-se . && docker run --rm nlip-se
 | Fix blocks every forgery (T1) | `make test` | no key |
 | Benign false-rejects (T2) | `python eval/benign.py` | no key |
 | Cost / security tax (T3) | `python eval/cost.py` | no key |
-| Live end-to-end vs real AG2 | available on request | kept private pending coordinated disclosure |
+| Live end-to-end vs real AG2 | `make e2e PY=.venv-e2e/bin/python` | after `python3 -m venv .venv-e2e && .venv-e2e/bin/pip install -r requirements-e2e.txt`; no API key, 127.0.0.1 only |
 | Consequence across models (T4) | `python eval/gate.py full` | `OPENROUTER_API_KEY` in `.env` (~$0.2) |
 | With-vs-without the SE (T5) | `python eval/defense.py full` | `OPENROUTER_API_KEY` in `.env` (~$0.3) |
 
@@ -79,7 +79,7 @@ se/          the SE: canonical.py (parse+canonicalise+digest) · seal.py (Ed2551
              decision.py (on_egress / on_ingress / sanitize_body)
 hooks/       asgi.py (drop-in ASGI middleware, unmodified NLIP server) · nlip_client_hook.py (Type-2 client) ·
              ag2_middleware.py (AG2 BaseMiddleware) · probe.py (ingress-only / complete-mediation check)
-tests/       test_core.py, test_se.py, test_crossframework.py, test_probe.py (19 unit tests)
+tests/       32 unit tests (core, se, counterexamples, asgi-lifecycle, crossframework, probe) · e2e_ag2.py + _ag2_bank_agent.py (live AG2, no key)
 eval/        client.py · scenarios.py · gate.py (T4) · defense.py (T5 defense) · benign.py (T2) · cost.py (T3) ·
              adaptive.py (T5 adaptive, ASR@k) · baselines.py + baselines_llm.py (rival defenses, T6)
 demo/        demo.py — the no-key forged-message demo

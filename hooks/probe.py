@@ -13,6 +13,21 @@ from __future__ import annotations
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+def _find_se(app):
+    """Walk the ASGI wrapper chain; if an SEMiddleware guards it, return (path_prefix, methods it actually mediates).
+
+    The middleware mediates POST under its prefix only (see hooks/asgi.py). A mutating route that is NOT a mediated
+    (prefix, method) pair is a bypass, even a PUT to the guarded prefix. An app with no SEMiddleware in the chain is
+    NOT certified, however its routes are named."""
+    seen, cur = set(), app
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if type(cur).__name__ == "SEMiddleware":
+            return getattr(cur, "path_prefix", "/nlip"), frozenset({"POST"})
+        cur = getattr(cur, "app", None)
+    return None
+
+
 def _collect_routes(app, _seen=None) -> list[tuple[str, str]]:
     """Duck-typed walk of Starlette/FastAPI routes (handles Mount/sub-apps). Returns (method, path) pairs."""
     _seen = _seen if _seen is not None else set()
@@ -37,17 +52,21 @@ def _collect_routes(app, _seen=None) -> list[tuple[str, str]]:
     return out
 
 
-def ingress_report(app, se_prefix: str = "/nlip") -> dict:
-    """Classify every mutating route as guarded (behind se_prefix) or a bypass (reaches the agent another way)."""
+def ingress_report(app, se_prefix: str | None = None) -> dict:
+    """Classify every mutating route as guarded (actually mediated by an SE in the chain) or a bypass. A route is
+    guarded only if an SEMiddleware wraps the app AND the route is a (prefix, method) pair the middleware mediates;
+    an unwrapped app certifies nothing, and a PUT/PATCH/DELETE to the guarded prefix is a bypass."""
+    se = _find_se(app)
+    prefix = se[0] if se else (se_prefix or "/nlip")
+    mediated = se[1] if se else frozenset()
     routes = _collect_routes(app)
     guarded, bypass = [], []
     for method, path in routes:
         if method not in MUTATING:
             continue
-        (guarded if path.startswith(se_prefix) else bypass).append((method, path))
-    wrapped = type(app).__name__ == "SEMiddleware" or getattr(app, "app", None) is not None
-    return {"ok": not bypass, "se_wrapped": wrapped, "guarded": sorted(set(guarded)),
-            "bypass": sorted(set(bypass)), "n_routes": len(routes)}
+        (guarded if (se and path.startswith(prefix) and method in mediated) else bypass).append((method, path))
+    return {"ok": bool(se) and not bypass, "se_wrapped": bool(se), "se_prefix": prefix,
+            "guarded": sorted(set(guarded)), "bypass": sorted(set(bypass)), "n_routes": len(routes)}
 
 
 def assert_single_ingress(app, se_prefix: str = "/nlip") -> dict:
@@ -61,13 +80,16 @@ def assert_single_ingress(app, se_prefix: str = "/nlip") -> dict:
 
 
 if __name__ == "__main__":   # tiny self-check with a fake app (no web framework needed)
+    from hooks.asgi import SEMiddleware
     class _R:
         def __init__(self, path, methods): self.path, self.methods = path, methods
     class _App:
         def __init__(self, routes): self.routes = routes
-    good = _App([_R("/nlip", {"POST"}), _R("/health", {"GET"})])
-    bad = _App([_R("/nlip", {"POST"}), _R("/admin/state", {"POST"})])
+    good = SEMiddleware(_App([_R("/nlip", {"POST"}), _R("/health", {"GET"})]), se=None)
+    bad = SEMiddleware(_App([_R("/nlip", {"POST"}), _R("/admin/state", {"POST"})]), se=None)
+    unwrapped = _App([_R("/nlip", {"POST"})])
     print("guarded app:", ingress_report(good))
     print("bypass app :", ingress_report(bad))
-    assert ingress_report(good)["ok"] and not ingress_report(bad)["ok"]
+    print("unwrapped  :", ingress_report(unwrapped))
+    assert ingress_report(good)["ok"] and not ingress_report(bad)["ok"] and not ingress_report(unwrapped)["ok"]
     print("probe self-check OK")

@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS conversations (
   conversation_id TEXT PRIMARY KEY, head TEXT NOT NULL, turn INTEGER NOT NULL, updated REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS witnessed (
   conversation_id TEXT NOT NULL, item_digest TEXT NOT NULL, PRIMARY KEY (conversation_id, item_digest));
+CREATE TABLE IF NOT EXISTS offered_tools (
+  conversation_id TEXT NOT NULL, tool_name TEXT NOT NULL, PRIMARY KEY (conversation_id, tool_name));
 CREATE TABLE IF NOT EXISTS decisions (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, conversation_id TEXT, point TEXT, action TEXT,
   reason TEXT, item_digest TEXT, prev_link TEXT NOT NULL, link TEXT NOT NULL);
@@ -83,6 +85,17 @@ class Ledger:
         with self._lock:
             return {r[0] for r in self._db.execute(
                 "SELECT item_digest FROM witnessed WHERE conversation_id=?", (conversation_id,)).fetchall()}
+
+    # ---- solicited tools (I3): the set the SE itself offered at egress, NOT whatever the inbound message claims ----
+    def offer_tools(self, conversation_id: str, names) -> None:
+        with self._lock:
+            self._db.executemany("INSERT OR IGNORE INTO offered_tools(conversation_id, tool_name) VALUES (?,?)",
+                                 [(conversation_id, str(n)) for n in names])
+
+    def offered(self, conversation_id: str) -> set[str]:
+        with self._lock:
+            return {r[0] for r in self._db.execute(
+                "SELECT tool_name FROM offered_tools WHERE conversation_id=?", (conversation_id,)).fetchall()}
 
     # ---- tamper-evident decision log ----
     def log(self, conversation_id: str | None, point: str, action: str, reason: str = "",

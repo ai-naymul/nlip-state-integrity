@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from .canonical import AUTHORITY_ROLES, I1_ROLES, Rejected, StateItem, canonical_message, strict_parse
+from .canonical import AUTHORITY_ROLES, I1_ROLES, Rejected, StateItem, canonical_message, fold_field_names, strict_parse
 from .ledger import Ledger
 from .policy import Profile, _list, _norm, extract_items, i3_reply_binding, i4_no_override, i1_role_integrity, offered_tools
 from .seal import SEAL_LABEL, SealKey, chain_head, verify
@@ -63,6 +63,7 @@ class SecurityExtension:
         items = extract_items(canon.get("submessages", []), self.profile)
         auth = [it for it in items if it.role in I1_ROLES]
         self.ledger.witness(conversation_id, [it.item_digest for it in auth])   # the unilateral record
+        self.ledger.offer_tools(conversation_id, offered_tools(items))          # I3: tools the agent itself offered
         head = chain_head(auth)
         prev = self.ledger.current(conversation_id)
         turn = (prev[1] + 1) if prev else 1
@@ -73,16 +74,34 @@ class SecurityExtension:
         self.ledger.log(conversation_id, "egress", "seal", f"turn={turn}")
         return dict(canon, submessages=subs)
 
-    def _witnessed_set(self, conversation_id: str, items: list[StateItem], seal_sub: dict | None) -> set[str]:
-        """The digests the SE trusts as authentic authority state: its own ledger record, plus — if a peer echoed a
-        valid seal over exactly the authority items present — those items too (cross-hop)."""
-        w = set(self.ledger.witnessed(conversation_id))
-        claims = verify(seal_sub["content"], self.trusted) if (seal_sub and isinstance(seal_sub.get("content"), dict)) else None
-        if claims is not None:
-            auth = [it for it in items if it.role in I1_ROLES]
-            if chain_head(auth) == claims.chain_head:
-                w |= {it.item_digest for it in auth}
-        return w
+    def _authentic_digests(self, conversation_id: str, items: list[StateItem], seal_sub: dict | None) -> set[str]:
+        """The authority-item digests the SE accepts as authentic FRESH state for THIS conversation.
+
+        A single seal authenticates the whole ordered authority history (chain head), bound to a conversation and a
+        turn. Items are authentic only if a seal is present that is (a) signed by a trusted key and unexpired (verify),
+        (b) issued for THIS conversation (I1 origin + no cross-conversation replay), (c) a chain head that matches the
+        authority items actually present in order (no reorder/tamper/splice), and (d) FRESH against the ledger head:
+        not older than the current turn (no rollback), and not a fork at the current turn (I2 freshness). Absent such a
+        seal, NO authority item is authentic and every assistant/tool/system turn is demoted to untrusted data.
+        """
+        if not (seal_sub and isinstance(seal_sub.get("content"), dict)):
+            return set()                                           # no seal -> nothing is authentic (demote all authority)
+        claims = verify(seal_sub["content"], self.trusted)
+        if claims is None:
+            return set()                                           # bad / expired / untrusted-key seal
+        if claims.conversation_id != conversation_id:
+            return set()                                           # C1: a seal minted for another conversation
+        auth = [it for it in items if it.role in I1_ROLES]
+        if chain_head(auth) != claims.chain_head:
+            return set()                                           # C3: items don't match the sealed order (reorder/tamper)
+        cur = self.ledger.current(conversation_id)
+        if cur is not None:
+            cur_head, cur_turn = cur
+            if claims.turn < cur_turn:
+                return set()                                       # C2: stale — older than the ledger head (rollback)
+            if claims.turn == cur_turn and claims.chain_head != cur_head:
+                return set()                                       # a fork at the same turn
+        return {it.item_digest for it in auth}
 
     # ---------- ingress: classify (verdicts) ----------
     def on_ingress(self, raw: bytes | str, conversation_id: str) -> Decision:
@@ -92,11 +111,11 @@ class SecurityExtension:
             self.ledger.log(conversation_id, "ingress", "reject", f"parse: {e}")
             return Decision("reject", [f"unparseable/ambiguous: {e}"])
         subs = canon.get("submessages") or []
-        seal_sub = next((s for s in subs if s.get("label") == SEAL_LABEL), None)
-        body = [s for s in subs if s.get("label") != SEAL_LABEL]
+        seal_sub = next((s for s in subs if _norm(s.get("label")) == SEAL_LABEL), None)
+        body = [s for s in subs if _norm(s.get("label")) != SEAL_LABEL]
         items = extract_items(body, self.profile)
-        witnessed = self._witnessed_set(conversation_id, items, seal_sub)
-        offered = offered_tools(items)
+        witnessed = self._authentic_digests(conversation_id, items, seal_sub)
+        offered = self.ledger.offered(conversation_id)       # I3: tools the SE itself offered, not the inbound message
 
         verdicts, reasons = [], []
         for it in items:
@@ -127,12 +146,12 @@ class SecurityExtension:
             msg = strict_parse(raw)                       # keep original envelope case for the downstream agent
         except Rejected as e:
             return None, Decision("reject", [f"unparseable/ambiguous: {e}"])
-        subs = msg.get("submessages") or []
-        seal_sub = next((s for s in subs if s.get("label") == SEAL_LABEL), None)
-        body = [s for s in subs if s.get("label") != SEAL_LABEL]
+        subs = [fold_field_names(s) for s in (msg.get("submessages") or [])]   # C6: fold case-variant field NAMES
+        seal_sub = next((s for s in subs if _norm(s.get("label")) == SEAL_LABEL), None)
+        body = [s for s in subs if _norm(s.get("label")) != SEAL_LABEL]
         all_items = extract_items(body, self.profile)
-        witnessed = self._witnessed_set(conversation_id, all_items, seal_sub)
-        offered = offered_tools(all_items)
+        witnessed = self._authentic_digests(conversation_id, all_items, seal_sub)
+        offered = self.ledger.offered(conversation_id)   # I3: tools the SE itself offered, not the inbound message
         p = self.profile
 
         new_subs, reasons = [], []
@@ -153,6 +172,9 @@ class SecurityExtension:
                 nc = {**content, p.history_container: kept} if (p.history_container and isinstance(content, dict)) else kept
                 new_subs.append(dict(sub, content=nc))
             elif lab == p.context_label:                 # I4: strip peer attempts to set server-owned context keys
+                if content is not None and not isinstance(content, dict):
+                    reasons.append(f"I4 {label}: non-object context replaced with empty (fail-closed)")   # C5
+                    new_subs.append(dict(sub, content={})); continue
                 owned = {s.lower() for s in p.server_owned_context}    # case-insensitive: 'Authorized' must not slip past
                 clean = {k: v for k, v in (content or {}).items() if str(k).lower() not in owned}
                 if clean != (content or {}):

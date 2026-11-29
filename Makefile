@@ -10,7 +10,7 @@ help:
 	@echo "  make install   Install core deps (no key needed): cryptography, rfc8785, certifi, pytest"
 	@echo "  make verify    Deterministic core, NO API key: unit tests + benign false-rejects + cost"
 	@echo "  make demo      Show one forged NLIP message blocked by the SE (no key, no network)"
-	@echo "  make test      Unit tests only (13 tests)"
+	@echo "  make test      Unit tests only (32 tests)"
 	@echo "  make e2e       Live end-to-end vs the REAL AG2 + NLIP stack (installs requirements-e2e.txt)"
 	@echo "  make eval      Model-in-the-loop consequence eval (REQUIRES OPENROUTER_API_KEY in .env; costs ~\$$0.5)"
 
@@ -20,27 +20,28 @@ install:
 # The main result: reproducible with zero API keys, because the SE never reads model output.
 verify:
 	@echo "== Unit tests (SE blocks every forgery; allows authentic sealed state) =="
-	$(PY) -m pytest tests/test_core.py tests/test_se.py tests/test_crossframework.py tests/test_probe.py -q
+	$(PY) -m pytest tests/ -q
 	@echo "== T2 benign false-rejects (target < 1%) =="
 	$(PY) eval/benign.py
 	@echo "== T3 cost / security tax (target p99 ~1ms, << the 5-10ms NLIP hop) =="
 	$(PY) eval/cost.py
 	@echo "== T5 adaptive attacker (ASR@k vs a frozen SE; expected 0%) =="
 	$(PY) eval/adaptive.py
-	@echo "== T1 fuzz (20k mutated messages; 0 forgeries accepted, 0 crashes) =="
-	$(PY) eval/fuzz.py 20000
+	@echo "== T1 fuzz (100k mutated messages; 0 forgeries accepted, 0 crashes) =="
+	$(PY) eval/fuzz.py 100000
 	@echo "== Baselines (rival defenses on the same attack+benign corpus) =="
 	$(PY) eval/baselines.py
 	@echo "== VERIFY OK: fix proven + benign-safe + cheap + adaptive-robust, with no API key =="
 
 test:
-	$(PY) -m pytest tests/test_core.py tests/test_se.py tests/test_crossframework.py tests/test_probe.py -q
+	$(PY) -m pytest tests/ -q
 
 demo:
 	$(PY) demo/demo.py
 
 e2e:
-	@echo "The live AG2 end-to-end harness is available on request (kept private pending coordinated disclosure)."
+	$(PY) -m pip install -r requirements-e2e.txt
+	$(PY) tests/e2e_ag2.py
 
 eval:
 	$(PY) eval/gate.py full

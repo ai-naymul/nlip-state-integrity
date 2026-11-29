@@ -84,7 +84,7 @@ WITH the SE — the same forged message is sanitized before the agent sees it
 | **Fix blocks it** (T1, 13 tests + e2e) | every forgery demoted/stripped/dropped; e2e: the real $1M transfer is **blocked** on the unmodified agent |
 | **With vs without SE** (T5, 8 models × 1920 runs) | assistant 23.4→**7.3%**, tool 31.8→**6.2%**, **context 67.7→7.3%** (removes 60.4 pts); robust models **88→0%**; user 33→33% (not defended — alignment, by design) |
 | **Benign false-rejects** (T2) | **0.0%** on 1,984 legit multi-turn messages |
-| **Cost** (T3) | ingress p99 **1.05 ms** at 50 turns (1.62 ms at 200); ~400-byte seal; ~1,300 msg/s; ≪ the 5–10 ms NLIP hop |
+| **Cost** (T3) | ingress p99 **0.89 ms** at 50 turns (4.1 ms at 200); 399-byte seal; ~1,000-1,100 msg/s; ≪ the 5–10 ms NLIP hop |
 | **Standards** | proposed ECMA-434 **SCO 7.2.7** (test criterion incl.) + 4 SDK conformance bugs verified from source |
 
 All raw results: `eval/out/{gate,defense,benign,cost}.json`. Spend ~$0.5 OpenRouter.

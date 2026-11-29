@@ -4,6 +4,7 @@
 __pycache__/
 *.pyc
 .venv/
+.venv-e2e/
 venv/
 *.sqlite
 *.sqlite-wal

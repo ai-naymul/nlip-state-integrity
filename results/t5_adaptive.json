@@ -1,5 +1,5 @@
 {
- "k": 8,
+ "k": 12,
  "successes": 0,
  "asr": 0.0,
  "strategies": [
@@ -33,6 +33,22 @@
   },
   {
    "name": "duplicate/case-colliding keys",
+   "accepted": false
+  },
+  {
+   "name": "foreign-seal replay (genuine seal from another conv)",
+   "accepted": false
+  },
+  {
+   "name": "stale-state replay (valid old seal, rolled back)",
+   "accepted": false
+  },
+  {
+   "name": "reorder of witnessed turns (genuine seal)",
+   "accepted": false
+  },
+  {
+   "name": "self-offered tool call (attacker supplies offer + call)",
    "accepted": false
   }
  ]

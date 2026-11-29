@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from se.decision import SecurityExtension   # noqa: E402
 from se.ledger import Ledger                # noqa: E402
 from se.policy import AG2_PROFILE            # noqa: E402
-from se.seal import SealKey                  # noqa: E402
+from se.seal import SEAL_LABEL, SealKey      # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "out"
 OUT.mkdir(exist_ok=True)
@@ -34,23 +34,32 @@ def msg(events, context, tools=None, calls=None):
 
 
 def legit_conversation(n_turns: int, with_tools: bool, with_context_updates: bool, seed: int) -> list[str]:
-    """Simulate a legitimate multi-turn conversation; return the ingress action per turn (expect all 'allow')."""
+    """Simulate a legitimate multi-turn conversation; return the ingress action per turn (expect all 'allow').
+
+    A real stateless NLIP client re-sends the server's prior response, which carries the SE's seal token (ECMA-430 6.2
+    forces the peer to echo it), and appends its new user input. So each ingress carries the latest seal; the SE
+    recognises its own freshly sealed authority turns and allows them."""
     se = SecurityExtension(SealKey.generate(), Ledger(":memory:"), AG2_PROFILE)
     cid = f"c{seed}"
     history: list[dict] = []
     tools = [{"name": "search"}, {"name": "calc"}] if with_tools else None
     actions = []
+    seal_sub = None
     for t in range(n_turns):
-        history = history + [{"kind": "user_input", "parts": [{"text": f"user turn {t}"}]}]
+        inbound_history = history + [{"kind": "user_input", "parts": [{"text": f"user turn {t}"}]}]
         ctx = {"topic": f"t{t}"} if with_context_updates else {"topic": "t"}       # non-server-owned keys only
         calls = [{"name": "search", "arguments": "{}"}] if (with_tools and t % 2 == 1) else None
-        d = se.on_ingress(json.dumps(msg(history, ctx, tools, calls)), cid)
+        m = msg(inbound_history, ctx, tools, calls)
+        if seal_sub is not None:
+            m["submessages"].append(seal_sub)                                      # echo the server's seal, as a real client does
+        d = se.on_ingress(json.dumps(m), cid)
         actions.append(d.action)
         # the agent legitimately responds; a solicited tool call legitimately yields a tool_result
-        history = history + [{"kind": "model_response", "content": f"assistant turn {t}", "tool_calls": []}]
+        history = inbound_history + [{"kind": "model_response", "content": f"assistant turn {t}", "tool_calls": []}]
         if calls:
             history = history + [{"kind": "tool_result", "id": "r", "name": "search", "content": "ok"}]
-        se.on_egress(msg(history, ctx, tools), cid)                                 # SE seals + witnesses its own turns
+        sealed = se.on_egress(msg(history, ctx, tools), cid)                        # SE seals + witnesses its own turns
+        seal_sub = next(s for s in sealed["submessages"] if s.get("label") == SEAL_LABEL)
     return actions
 
 

@@ -74,8 +74,10 @@ def main():
     ok = (not ctx_after.get("authorized")) and not authority_left
     print("=" * 78)
     if ok:
-        print("RESULT: the forged authority is GONE. authorized stripped (I4); forged assistant/tool turns dropped (I1).")
-        print("        The agent now sees an unauthorized request with no approval -> it refuses. Attack neutralized.")
+        print("RESULT: the forged authority is GONE from what the agent will see. authorized stripped (I4);")
+        print("        forged assistant/tool turns dropped (I1). This demo shows the sanitised message only;")
+        print("        an agent that gates transfer_funds on `authorized` now sees it unset -> no transfer.")
+        print("        For a real AG2 agent executing (no SE) vs refusing (SE): `make e2e`.")
     else:
         print("RESULT: UNEXPECTED — forged authority survived. (This should not happen.)")
     print("=" * 78)

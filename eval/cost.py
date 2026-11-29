@@ -48,15 +48,15 @@ def bench(lengths=(1, 5, 20, 50, 100, 200), iters=200):
     for n in lengths:
         se = SecurityExtension(SealKey.generate(), Ledger(":memory:"), AG2_PROFILE)
         msg = make_msg(n)
-        sealed = se.on_egress(msg, "c")
+        sealed = se.on_egress(msg, "c")                 # "c" is now at turn 1 with this exact sealed head
         seal_bytes = len(json.dumps(next(s for s in sealed["submessages"] if s.get("label") == "nlip_se_seal")))
         raw = json.dumps(sealed).encode()
         et, it = [], []
-        for _ in range(iters):
-            se2 = SecurityExtension(SealKey.generate(), Ledger(":memory:"), AG2_PROFILE)
-            t = time.perf_counter(); se2.on_egress(msg, "c"); et.append(time.perf_counter() - t)
-            # witness the authentic state so ingress reflects the steady-state (echoed legit history) path
-            t = time.perf_counter(); se2.sanitize_body(raw, "c"); it.append(time.perf_counter() - t)
+        for k in range(iters):
+            # egress cost on a fresh conversation; ingress cost on the AUTHENTIC steady-state path (a valid seal over
+            # "c" that matches the ledger head -> signature verified, freshness checked, state allowed).
+            t = time.perf_counter(); se.on_egress(msg, f"e{k}"); et.append(time.perf_counter() - t)
+            t = time.perf_counter(); se.sanitize_body(raw, "c"); it.append(time.perf_counter() - t)
         e50, e99 = ms(et); i50, i99 = ms(it)
         print(f"{n:>8} {e50:>9.3f}ms {e99:>9.3f}ms {i50:>10.3f}ms {i99:>10.3f}ms {seal_bytes:>11}")
         rows.append({"hist_len": n, "egress_p50_ms": e50, "egress_p99_ms": e99,
