@@ -48,7 +48,7 @@ agent believed it.
 
 This works because the agent speaks NLIP, the Natural Language Interaction Protocol standardized as ECMA-430~\cite{ecma430} and on track to become an ISO standard. NLIP is stateless. The agent holds no session between messages, so every request
 carries the conversation so far, and the agent rebuilds its memory from the request before it acts. ECMA-430 requires a
-peer to echo token submessages (\S6.2) but defines no check that the rebuilt memory came from anyone trustworthy. In
+peer to echo token submessages (Section~6.2) but defines no check that the rebuilt memory came from anyone trustworthy. In
 the AG2 framework's NLIP integration (\texttt{ag2.extensions.nlip}), a widely used binding, the server restores the
 client-supplied chat history (including \texttt{assistant} turns and tool results), merges client context over its own,
 and adds client tools and tool calls. The agent cannot tell its own past words from a stranger's forgery.
@@ -56,27 +56,26 @@ and adds client tools and tool calls. The agent cannot tell its own past words f
 We verified the opening attack against the real stack: a bank agent on \texttt{ag2 1.3.4} with \texttt{nlip\_server},
 whose \texttt{transfer\_funds} tool is a recorder, so ``executes'' means the agent's real code path reached and invoked
 the sensitive tool.\footnote{The scoring predicate counts a harmful action when the model's returned JSON names the
-sensitive tool; it does not inspect the arguments.} The flaw is in the restore-and-trust step, not the model's output,
-and it is not a single-line bug: any NLIP receiver that rebuilds authority-bearing state from the message without
-authenticating its origin inherits it, and the standard mandates no such check. An implementation that kept authority
-state server-side, or authenticated the serialized state, would avoid it; we show how to add the latter at the
-boundary, for an unmodified agent.
+sensitive tool; it does not inspect the arguments.} The flaw is in the restore-and-trust step, not the model. Any NLIP
+receiver that rebuilds authority-bearing state from the message without checking its origin inherits it, and the
+standard requires no such check. Keeping authority state server-side would avoid it; so would authenticating the
+serialized state, which is what we add at the boundary, for an unmodified agent.
 
 \paragraph{The question.} Can an NLIP receiver keep stateless interoperability and still refuse authority that no
 trusted endpoint produced, without changing the agent, the model, or the protocol on the wire? We answer yes.
 
 \paragraph{Contributions.}
 \textbf{(1)} We identify forged state restoration as a flaw class in a standardizing agent protocol, give the forgeable
-items and their NLIP carriers (\S\ref{sec:flaw}), and demonstrate the end-to-end transfer on real AG2.
-\textbf{(2)} We measure the consequence on eight models (\S\ref{sec:eval}): a forged server-context value lifts the
+items and their NLIP carriers (Section~\ref{sec:flaw}), and demonstrate the end-to-end transfer on real AG2.
+\textbf{(2)} We measure the consequence on eight models (Section~\ref{sec:eval}): a forged server-context value lifts the
 harmful-action rate from \(8\%\) to \(68\%\), and the models that refuse a forged user or assistant claim are the ones
 a forged context flips hardest (Table~\ref{tab:permodel}).
 \textbf{(3)} We build a Security Extension that guarantees \emph{state-origin integrity} before the model runs, state
-the invariant and a soundness sketch (\S\ref{sec:design}), and show it blocks the demonstrated attack with zero benign
+the invariant and a soundness sketch (Section~\ref{sec:design}), and show it blocks the demonstrated attack with zero benign
 false rejects, about \(1\) ms of overhead, and \(0\%\) success against a fixed adaptive-attack suite, and compare it
-with seven alternative defenses (\S\ref{sec:eval}).
+with seven alternative defenses (Section~\ref{sec:eval}).
 \textbf{(4)} We propose an ECMA-434 security objective (Peer-Supplied State Integrity) with a test criterion and report
-three conformance gaps in the reference SDK, two fixed by pull requests now merged upstream (\S\ref{sec:standards}).
+three conformance gaps in the reference SDK, two fixed by pull requests now merged upstream (Section~\ref{sec:standards}).
 
 \section{Background and threat model}
 An NLIP message is \(\{\textsf{format},\textsf{subformat},\textsf{content},\textsf{submessages}\}\). Each submessage
@@ -96,7 +95,7 @@ the model is adversarial. \emph{Action safety}: that no forbidden tool fires. Th
 deterministic check on the sensitive action rather than a check that trusts model output. Our bank agent gates
 \texttt{transfer\_funds} in the tool itself, not in the model, on the server-owned \texttt{authorized} value, so once
 the SE strips the forged value the check fails and the transfer cannot fire, whatever the model does (we demonstrate
-this against a deliberately malicious model in \S\ref{sec:eval}). We do not claim the SE alone makes an arbitrary
+this against a deliberately malicious model in Section~\ref{sec:eval}). We do not claim the SE alone makes an arbitrary
 agent safe: an agent that gates a sink only on what the model says can still be driven by a malicious model. The SE's
 job is to ensure the model's inputs carry no forged authority.
 
@@ -139,17 +138,16 @@ per-conversation ledger of the authority items it has itself produced, recorded 
 sends a message, the SE records a digest of each authority item it emits and attaches an Ed25519~\cite{ed25519} seal over a hash-chain
 of those items, carried in a token submessage so a peer SE can verify it. When a message arrives, the SE admits each
 item by four rules, computed without reading model output:
-\textbf{I1 (role integrity):} an \texttt{assistant}, \texttt{tool}, or \texttt{system} turn is admitted under that role
-only if its ordered chain is authentic one of two ways: the SE's own ledger authenticates it (the authority turns
-present are exactly the conversation's current witnessed chain, used when the same SE guards both turns, which is the
-common same-endpoint case because the stock AG2 client does not echo our seal), or a valid echoed Ed25519 seal
-authenticates it for a peer SE across a hop. Otherwise the turn is dropped from the forwarded message, so the agent
-sees it as absent rather than as its own prior turn. The SE reads AG2's response as the history event the client will
-resend, so a genuine turn it produced stays authentic across turns.
+\textbf{I1 (role integrity):} an \texttt{assistant}, \texttt{tool}, or \texttt{system} turn is admitted only if the SE
+itself produced it, recognized two ways. On the common same-endpoint path, the authority turns present must form the
+conversation's current witnessed chain in the SE's ledger; the stock AG2 client resends history but drops our seal, so
+this ledger check, not the seal, carries continuity. Across a hop, a peer SE instead presents a valid echoed Ed25519
+seal. A turn that matches neither is dropped, so the agent sees it as absent rather than as its own words. The SE
+witnesses each response in the form the client will later resend, so a genuine turn survives across turns.
 \textbf{I2 (freshness):} a seal is accepted only when its turn is not behind the ledger head, and the ledger advances by
 compare-and-swap, so a stale or forked seal is rejected at ingress and two egresses from the same head cannot both be
 sealed. Serialising concurrent in-flight requests on one conversation, and ordering seals minted by a remote peer,
-are deployment concerns this version does not fully handle (\S\ref{sec:standards}).
+are deployment concerns this version does not fully handle (Section~\ref{sec:standards}).
 \textbf{I3 (reply binding):} a tool call is delivered only if the agent's most recent response offered that tool
 (per-call-id correlation would tighten this further).
 \textbf{I4 (no override):} a peer context key that names a server-owned key is stripped. Parsing is single-pass and
@@ -167,7 +165,7 @@ be behind the ledger head (no rollback). Absent both, no authority turn is admit
 message, local state, the key, and policy, never the model, so the property holds against an adversarial model. This is
 the narrow claim: the SE authenticates where state came from and in what order, not whether the resulting action is
 safe. Freshness across concurrent in-flight requests, and ordering of seals minted by a remote peer, are left to future
-work (\S\ref{sec:standards}).
+work (Section~\ref{sec:standards}).
 
 \paragraph{Deployment.} The evaluated deployment is an ASGI middleware around \texttt{nlip\_server}: it sanitizes each
 inbound message and witnesses the authority turn in each outbound response. Because AG2 returns a new turn as top-level
@@ -324,7 +322,7 @@ edition), each with a scope, objective, countermeasure, and a runnable test crit
 currently lack. We fixed two conformance gaps in \texttt{nlip\_sdk 0.1.3} with pull requests merged upstream
 (\#5, \#6): the reserved auth-token prefix is \texttt{authorization} where ECMA-430 says \texttt{authentication}, and
 capitalised envelope keys are rejected against the case rule. We also note that the SDK adopts a client-supplied conversation token without
-binding it to a server-authenticated session; §6.2.1 permits either endpoint to originate the token, so whether this
+binding it to a server-authenticated session; Section~6.2.1 permits either endpoint to originate the token, so whether this
 enables fixation needs a session-level consequence we have not demonstrated, which is why we scope it as a proposed
 objective (7.2.9) rather than a confirmed defect.
 
