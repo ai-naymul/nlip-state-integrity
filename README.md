@@ -96,7 +96,7 @@ The SE defends **state integrity**, not model alignment. It does **not** defend 
 
 ## Standards contribution
 
-A proposed ECMA-434 **SCO 7.2.8 (Peer-Supplied State Integrity)** and **7.2.9 (Session-Credential Binding)**, each with a *test criterion* (which ECMA-434 currently lacks), plus four reference-SDK conformance findings verified from source — see [`standards/`](standards/).
+A proposed ECMA-434 **SCO 7.2.8 (Peer-Supplied State Integrity)** and **7.2.9 (Session-Credential Binding)**, each with a *test criterion* (which ECMA-434 currently lacks), plus four reference-SDK conformance findings verified from source, two of them fixed by pull requests now **merged** into `nlip-project/nlip_sdk` (#5, #6) — see [`standards/`](standards/).
 
 ## Responsible disclosure
 

@@ -76,7 +76,7 @@ the invariant and a soundness sketch (\S\ref{sec:design}), and show it blocks th
 false rejects, about \(1\) ms of overhead, and \(0\%\) success against a fixed adaptive-attack suite, and compare it
 with seven alternative defenses (\S\ref{sec:eval}).
 \textbf{(4)} We propose an ECMA-434 security objective (Peer-Supplied State Integrity) with a test criterion and report
-three conformance gaps in the reference SDK, two fixed by pull requests we opened (\S\ref{sec:standards}).
+three conformance gaps in the reference SDK, two fixed by pull requests now merged upstream (\S\ref{sec:standards}).
 
 \section{Background and threat model}
 An NLIP message is \(\{\textsf{format},\textsf{subformat},\textsf{content},\textsf{submessages}\}\). Each submessage
@@ -321,9 +321,9 @@ measure the cost and the consequence.
 \paragraph{Standards.} We propose two ECMA-434~\cite{ecma434} security objectives, Peer-Supplied State Integrity and
 Session-Credential Binding (provisional numbers 7.2.8 and 7.2.9, since 7.2.1--7.2.7 are assigned in the published
 edition), each with a scope, objective, countermeasure, and a runnable test criterion, which ECMA-434's objectives
-currently lack. We fixed two conformance gaps in \texttt{nlip\_sdk 0.1.3} with pull requests (\#5, \#6): the reserved
-auth-token prefix is \texttt{authorization} where ECMA-430 says \texttt{authentication}, and capitalised envelope keys
-are rejected against the case rule. We also note that the SDK adopts a client-supplied conversation token without
+currently lack. We fixed two conformance gaps in \texttt{nlip\_sdk 0.1.3} with pull requests merged upstream
+(\#5, \#6): the reserved auth-token prefix is \texttt{authorization} where ECMA-430 says \texttt{authentication}, and
+capitalised envelope keys are rejected against the case rule. We also note that the SDK adopts a client-supplied conversation token without
 binding it to a server-authenticated session; §6.2.1 permits either endpoint to originate the token, so whether this
 enables fixation needs a session-level consequence we have not demonstrated, which is why we scope it as a proposed
 objective (7.2.9) rather than a confirmed defect.

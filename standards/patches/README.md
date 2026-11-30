@@ -5,13 +5,13 @@ These accompany the responsible-disclosure note to the NLIP/AG2 maintainers. Eac
 fix resolves the reproducer). C3–C4 touch session logic / framework internals and are described precisely for
 coordination with the maintainers rather than shipped as blind diffs.
 
-## C1 — reserved auth-token subformat (`c1_auth_token_prefix.patch`) — APPLY-READY
+## C1 — reserved auth-token subformat (`c1_auth_token_prefix.patch`) — MERGED upstream (nlip_sdk PR #5, 30 Nov 2026)
 `nlip_sdk/nlip.py` `ReservedTokens.auth = 'authorization'` → `'authentication'`. ECMA-430 §6.2 names the reserved
 subformat `authentication`, and the enum's own docstring says "auth is authentication token", so the current value
 makes `is_auth('authentication')` return `False` and a conformant authentication token is neither recognised nor
 echoed. One-line change; verified to apply cleanly with `patch -p1` against the installed `nlip_sdk`.
 
-## C2 — case-insensitive envelope keys (`c2_case_insensitive_keys.patch`) — APPLY-READY
+## C2 — case-insensitive envelope keys (`c2_case_insensitive_keys.patch`) — MERGED upstream (nlip_sdk PR #6, 30 Nov 2026)
 `nlip_sdk/nlip.py`: the Pydantic message model rejects capitalised envelope keys (e.g. `Format`) with a
 `ValidationError`, although ECMA-430 requires field names to be treated case-insensitively. The patch adds a
 `model_validator(mode="before")` that lowercases top-level keys on `NLIP_Message` and `NLIP_SubMessage` before
