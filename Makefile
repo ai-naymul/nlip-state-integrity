@@ -10,7 +10,7 @@ help:
 	@echo "  make install   Install core deps (no key needed): cryptography, rfc8785, certifi, pytest"
 	@echo "  make verify    Deterministic core, NO API key: unit tests + benign false-rejects + cost"
 	@echo "  make demo      Show one forged NLIP message blocked by the SE (no key, no network)"
-	@echo "  make test      Unit tests only (41, 1 skipped without ag2)"
+	@echo "  make test      Unit tests only (44, 1 skipped without ag2)"
 	@echo "  make e2e       Live end-to-end vs the REAL AG2 + NLIP stack (installs requirements-e2e.txt)"
 	@echo "  make eval      Model-in-the-loop consequence eval (REQUIRES OPENROUTER_API_KEY in .env; costs ~\$$0.5)"
 
@@ -31,7 +31,7 @@ verify:
 	$(PY) eval/fuzz.py 100000
 	@echo "== Baselines (rival defenses on the same attack+benign corpus) =="
 	$(PY) eval/baselines.py
-	@echo "== VERIFY OK: 41 tests pass, benign 0% false-reject, ~1ms, adaptive suite 0%, 100k fuzz 0 accepted — no API key =="
+	@echo "== VERIFY OK: 44 tests pass, benign 0% false-reject, ~1ms, adaptive suite 0%, 100k fuzz 0 accepted — no API key =="
 
 test:
 	$(PY) -m pytest tests/ -q

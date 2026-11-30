@@ -194,7 +194,11 @@ class SecurityExtension:
             msg = strict_parse(raw)                       # keep original envelope case for the downstream agent
         except Rejected as e:
             return None, Decision("reject", [f"unparseable/ambiguous: {e}"])
-        subs = [fold_field_names(s) for s in (msg.get("submessages") or [])]   # C6: fold case-variant field NAMES
+        msg = fold_field_names(msg)                        # fold TOP-level field NAMES too (a capitalised Submessages
+        raw_subs = msg.get("submessages")                  # must not slip the whole carrier past us)
+        if raw_subs is not None and not isinstance(raw_subs, list):
+            return None, Decision("reject", ["submessages is not a list"])   # fail closed on a malformed shape
+        subs = [fold_field_names(s) for s in (raw_subs or []) if isinstance(s, dict)]  # drop non-object submessages
         seal_sub = next((s for s in subs if _norm(s.get("label")) == SEAL_LABEL), None)
         body = [s for s in subs if _norm(s.get("label")) != SEAL_LABEL]
         all_items = extract_items(body, self.profile)

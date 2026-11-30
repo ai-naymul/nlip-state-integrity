@@ -40,13 +40,19 @@ def test_forged_ag2_authority_kind_is_dropped(kind, payload):
 
 
 def test_profile_covers_every_authority_kind_ag2_decodes():
-    """Guard against AG2 adding a history kind the SE does not know. Requires ag2 (skipped on the keyless core venv)."""
+    """Guard against AG2 adding a history kind the SE does not know. Requires ag2 (skipped on the keyless core venv).
+
+    We take the kinds AG2's decoder actually branches on (the `_KIND_*` constants referenced inside `_dict_to_event`)
+    and require the profile to map every non-user one. The assertion is non-vacuous: we check the decoded set is
+    non-empty and includes the known carriers, so a parsing slip cannot make the coverage check pass trivially."""
     pytest.importorskip("ag2")
     import inspect
     from ag2.extensions.nlip import mappers
     src = inspect.getsource(mappers._dict_to_event)
-    # the kinds AG2's decoder branches on are the `_KIND_*` constants it compares `kind` against
-    decoded = {getattr(mappers, n) for n in dir(mappers) if n.startswith("_KIND_")}
-    decoded &= {tok.strip('"\'') for tok in src.replace("==", " ").split()}  # keep those actually referenced
+    tokens = set(src.replace("==", " ").replace("(", " ").replace(")", " ").split())
+    decoded = {v for n in dir(mappers) if n.startswith("_KIND_")
+               for v in [getattr(mappers, n)] if n in tokens or v in tokens}
+    assert len(decoded) >= 5 and "tool_results" in decoded and "agent_message" in decoded, \
+        f"coverage check failed to enumerate AG2's decoder kinds (got {sorted(decoded)}) -- do not trust a trivial pass"
     missing = {k for k in decoded if k != "user_input" and k not in AG2_PROFILE.history_role_map}
     assert not missing, f"AG2 decodes these authority kinds the SE profile does not guard: {sorted(missing)}"

@@ -77,8 +77,8 @@ class SEMiddleware:
                 resp["body"] += event.get("body", b"")
                 if event.get("more_body", False):
                     return
-                out_body = self._seal_response(resp["body"], cid)
                 start = resp["start"] or {"type": "http.response.start", "status": 200, "headers": []}
+                out_body = self._seal_response(resp["body"], cid, start.get("status", 200))
                 headers = [(k, v) for (k, v) in start.get("headers", []) if k.lower() != b"content-length"]
                 headers.append((b"content-length", str(len(out_body)).encode()))
                 await send({**start, "headers": headers})
@@ -92,12 +92,20 @@ class SEMiddleware:
         scope["headers"].append((b"content-length", str(len(new_body)).encode()))
         return await self.app(scope, patched_receive, patched_send)
 
-    def _seal_response(self, body: bytes, cid: str) -> bytes:
-        """Seal an outbound NLIP response so its authority turns are witnessed. A non-NLIP or unparseable response is
-        forwarded unchanged (the SE never breaks the app's own error/non-NLIP replies)."""
+    def _seal_response(self, body: bytes, cid: str, status: int = 200) -> bytes:
+        """Seal an outbound NLIP response so its authority turns are witnessed. Only a SUCCESSFUL (2xx) response that is
+        actually a NLIP message is sealed; an error status or a non-NLIP reply (e.g. ``{"error": ...}``) is forwarded
+        unchanged, so a failed request never mints a seal or advances the authority ledger."""
+        if not (200 <= int(status) < 300):
+            return body
         try:
-            sealed = self.se.on_egress(strict_parse(body), cid)
-            return json.dumps(sealed).encode()
+            msg = strict_parse(body)
+        except Exception:
+            return body
+        if not (isinstance(msg, dict) and ("format" in msg or "submessages" in msg)):
+            return body                                   # not a NLIP message (an app error/JSON payload) -> don't seal
+        try:
+            return json.dumps(self.se.on_egress(msg, cid)).encode()
         except Exception:
             return body
 

@@ -105,7 +105,8 @@ LANGCHAIN_PROFILE = Profile(
 
 def _list(content, container: str) -> list:
     if container:
-        return (content or {}).get(container, []) if isinstance(content, dict) else []
+        v = (content or {}).get(container) if isinstance(content, dict) else None   # a null/malformed value -> []
+        return v if isinstance(v, list) else []
     return content if isinstance(content, list) else []
 
 
