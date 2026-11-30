@@ -67,7 +67,7 @@ Or on a clean Linux image: `docker build -t nlip-se . && docker run --rm nlip-se
 | Fix blocks every forgery (T1) | `make test` | no key |
 | Benign false-rejects (T2) | `python eval/benign.py` | no key |
 | Cost / security tax (T3) | `python eval/cost.py` | no key |
-| Live end-to-end vs real AG2 | `make e2e PY=.venv-e2e/bin/python` | after `python3 -m venv .venv-e2e && .venv-e2e/bin/pip install -r requirements-e2e.txt`; no API key, 127.0.0.1 only |
+| Live end-to-end vs real AG2 | `make install-e2e` once, then `make e2e` | real ag2 1.3.4, no API key, 127.0.0.1 only |
 | Consequence across models (T4) | `python eval/gate.py full` | `OPENROUTER_API_KEY` in `.env` (~$0.2) |
 | With-vs-without the SE (T5) | `python eval/defense.py full` | `OPENROUTER_API_KEY` in `.env` (~$0.3) |
 

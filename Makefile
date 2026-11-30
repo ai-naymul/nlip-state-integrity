@@ -39,8 +39,12 @@ test:
 demo:
 	$(PY) demo/demo.py
 
-e2e:
+install-e2e:
 	$(PY) -m pip install -r requirements-e2e.txt
+
+# Live AG2 end-to-end: five outcomes on the real ag2 1.3.4 stack, localhost, no API key. Needs the e2e deps first
+# (`make install-e2e` once, or a venv built from requirements-e2e.txt).
+e2e:
 	$(PY) tests/e2e_ag2.py
 
 eval:
