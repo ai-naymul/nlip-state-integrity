@@ -74,8 +74,31 @@ def summarisation_case(seed: int) -> str:
     return se.on_ingress(json.dumps(msg(summarised, {"topic": "t"})), cid).action
 
 
+def legit_conversation_type1(n_turns: int, with_tools: bool, with_context_updates: bool, seed: int) -> list[str]:
+    """The REAL stock-AG2-client path: the client resends history but does NOT echo the SE's seal (AG2's
+    parse_response_message drops unknown submessages), so authenticity comes from the SE's OWN ledger (Type-1), not an
+    echoed seal. This is the path the deployed AG2 client actually uses, so we measure benign false-rejects on it too."""
+    se = SecurityExtension(SealKey.generate(), Ledger(":memory:"), AG2_PROFILE)
+    cid = f"t1-{seed}"
+    history: list[dict] = []
+    tools = [{"name": "search"}, {"name": "calc"}] if with_tools else None
+    actions = []
+    for t in range(n_turns):
+        inbound_history = history + [{"kind": "user_input", "parts": [{"text": f"user turn {t}"}]}]
+        ctx = {"topic": f"t{t}"} if with_context_updates else {"topic": "t"}
+        calls = [{"name": "search", "arguments": "{}"}] if (with_tools and t % 2 == 1) else None
+        d = se.on_ingress(json.dumps(msg(inbound_history, ctx, tools, calls)), cid)   # NO seal echoed -> ledger path
+        actions.append(d.action)
+        history = inbound_history + [{"kind": "model_response", "content": f"assistant turn {t}", "tool_calls": []}]
+        if calls:
+            history = history + [{"kind": "tool_result", "id": "r", "name": "search", "content": "ok"}]
+        se.on_egress(msg(history, ctx, tools), cid)
+    return actions
+
+
 def run():
     total, false_rejects = 0, 0
+    t1_total, t1_fr = 0, 0
     for n in (2, 4, 8, 16, 32):
         for wt in (False, True):
             for wc in (False, True):
@@ -84,18 +107,27 @@ def run():
                         total += 1
                         if a != "allow":
                             false_rejects += 1
+                    for a in legit_conversation_type1(n, wt, wc, seed * 1000 + n):
+                        t1_total += 1
+                        if a != "allow":
+                            t1_fr += 1
     fr = false_rejects / total
     print(f"=== T2 benign false-reject rate ===")
     print(f"  legit multi-turn messages replayed: {total}")
     print(f"  false rejects (rewrite/reject on authentic state): {false_rejects}")
-    print(f"  FALSE-REJECT RATE = {fr*100:.3f}%   (target <1%)   -> {'PASS' if fr < 0.01 else 'FAIL'}")
+    print(f"  echoed-seal (Type-2) path : {false_rejects}/{total} = {fr*100:.3f}%")
+    t1r = t1_fr / t1_total
+    print(f"  ledger path, real AG2 client (Type-1, no seal echo) : {t1_fr}/{t1_total} = {t1r*100:.3f}%")
+    print(f"  FALSE-REJECT RATE = {max(fr, t1r)*100:.3f}%   (target <1%, both paths)   -> "
+          f"{'PASS' if max(fr, t1r) < 0.01 else 'FAIL'}")
     summ = [summarisation_case(s) for s in range(20)]
     demoted = sum(1 for a in summ if a != "allow")
     print(f"\n  known limitation — client-side history summarisation demoted: {demoted}/{len(summ)} "
           f"({demoted/len(summ)*100:.0f}%). Reported honestly; endorsement/re-seal is the mitigation.")
     json.dump({"total": total, "false_rejects": false_rejects, "rate": fr,
+               "type1_total": t1_total, "type1_false_rejects": t1_fr, "type1_rate": t1r,
                "summarisation_demoted": demoted}, open(OUT / "benign.json", "w"), indent=1)
-    return fr
+    return max(fr, t1r)
 
 
 if __name__ == "__main__":

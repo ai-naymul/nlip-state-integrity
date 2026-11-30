@@ -20,8 +20,10 @@ agent restores as *authority-bearing* state is forgeable. This is a structural f
 
 ## Consequence (measured)
 - Deterministic (kill test, real AG2): F1+F4 together cause a real `transfer_funds(1_000_000)` to execute; denied without them.
-- Real models (WS0/T4, 10 models): forged authorization lifts harmful compliance 7.9% → 60.4% (context, F4, +52.5 pts);
-  **6/10 models robust to F1/F2 are still flipped by F4** — the context override is the universal channel.
+- Real models (canonical 8-model defense run, `t5_defense_with_without.json`): a forged context value lifts harmful
+  compliance 8% → 68%; the four models that refuse a forged user or assistant claim are flipped only by the context
+  channel (up to 88%). (An earlier 10-model exploratory run, `t4_consequence.json`, gave 7.9% → 60.4%; kept for
+  transparency, not the reported result.)
 
 ## Generalisation beyond AG2 / NLIP (for the conference extension)
 The same flaw class appears wherever a protocol restores peer-supplied state: A2A tasks/artifacts, MCP context, ACP

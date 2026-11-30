@@ -2,5 +2,8 @@
  "total": 1984,
  "false_rejects": 0,
  "rate": 0.0,
+ "type1_total": 1984,
+ "type1_false_rejects": 0,
+ "type1_rate": 0.0,
  "summarisation_demoted": 20
 }

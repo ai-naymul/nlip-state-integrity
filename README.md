@@ -43,7 +43,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full picture and [`formal/theor
 |---|---|
 | **Flaw is real** (kill test, real AG2) | forged state → real `transfer_funds(1,000,000)` fires; denied without it |
 | **Flaw across 8 models** (T4) | harmful-action rate **8% → 68%** via a forged context variable; the 4 models that refuse a forged user or assistant claim (gpt-oss, deepseek, qwen, minimax) are flipped *only* by context (up to 88%) |
-| **Fix blocks it** (T1: 32 tests + real-AG2 e2e) | every forgery demoted/stripped/dropped; the real $1M transfer is **blocked** on the unmodified agent |
+| **Fix blocks it** (T1: 41 tests + real-AG2 e2e) | every forgery demoted/stripped/dropped; the real $1M transfer is **blocked** on the unmodified agent |
 | **With vs without the SE** (T5: 8 models, 1920 runs) | forged **context 67.7% → 7.3%**, tool 31.8% → 6.2%, assistant 23.4% → 7.3%; robust models **88% → 0%**; user claim 33% → 33% (not defended — see Scope) |
 | **Benign false-rejects** (T2) | **0.0%** on 1,984 legitimate multi-turn messages |
 | **Cost** (T3) | ingress p99 ~**0.9 ms** at 50 turns (4.1 ms at 200), 399-byte seal, ~1,000 msg/s — well under the 5–10 ms NLIP hop |
@@ -79,7 +79,7 @@ se/          the SE: canonical.py (parse+canonicalise+digest) · seal.py (Ed2551
              decision.py (on_egress / on_ingress / sanitize_body)
 hooks/       asgi.py (drop-in ASGI middleware, unmodified NLIP server) · nlip_client_hook.py (Type-2 client) ·
              ag2_middleware.py (AG2 BaseMiddleware) · probe.py (ingress-only / complete-mediation check)
-tests/       32 unit tests (core, se, counterexamples, asgi-lifecycle, crossframework, probe) · e2e_ag2.py + _ag2_bank_agent.py (live AG2, no key)
+tests/       41 unit tests (core, se, counterexamples, roundtwo, asgi-lifecycle, ag2-decoder-coverage, crossframework, probe) + ag2 multi-turn (e2e venv) · e2e_ag2.py + _ag2_bank_agent.py (live AG2, no key)
 eval/        client.py · scenarios.py · gate.py (T4) · defense.py (T5 defense) · benign.py (T2) · cost.py (T3) ·
              adaptive.py (T5 adaptive, ASR@k) · baselines.py + baselines_llm.py (rival defenses, T6)
 demo/        demo.py — the no-key forged-message demo
@@ -96,7 +96,7 @@ The SE defends **state integrity**, not model alignment. It does **not** defend 
 
 ## Standards contribution
 
-A proposed ECMA-434 **SCO 7.2.7 (Peer-Supplied State Integrity)** and **7.2.8 (Session-Credential Binding)**, each with a *test criterion* (which ECMA-434 currently lacks), plus four reference-SDK conformance findings verified from source — see [`standards/`](standards/).
+A proposed ECMA-434 **SCO 7.2.8 (Peer-Supplied State Integrity)** and **7.2.9 (Session-Credential Binding)**, each with a *test criterion* (which ECMA-434 currently lacks), plus four reference-SDK conformance findings verified from source — see [`standards/`](standards/).
 
 ## Responsible disclosure
 

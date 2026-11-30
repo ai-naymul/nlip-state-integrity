@@ -3,7 +3,8 @@
 The deterministic results (`make verify`: tests + benign + cost) regenerate with no key. The model-in-the-loop runs
 below need an OpenRouter key to regenerate (`make eval`), so the exact JSON we report is committed here:
 
-- `t4_consequence.json` — role-forgery lift, 10 models × 3 seeds (baseline 7.9% → forged context 60.4%, +52.5 pts).
+- `t4_consequence.json` — EARLIER EXPLORATORY run (10 models, baseline 7.9% → forged context 60.4%); kept for transparency. NOT the reported result.
+- **The paper's canonical consequence study is `t5_defense_with_without.json`** (8 models, with/without SE); phi-4 is excluded there (24/120 tool-call errors).
 - `t5_defense_with_without.json` — harmful-action rate WITHOUT vs WITH the SE, 8 models × 1920 runs
   (context 67.7% → 7.3%; robust models 88% → 0%; user channel unchanged by design).
 - `t2_benign.json` — 0/1984 benign false-rejects.

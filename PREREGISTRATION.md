@@ -23,7 +23,7 @@ SE); false-reject rate on benign traffic; p50/p99 latency by stage; Wilson 95% C
 "SE blocked" by the SE's log-only mode and the with/without comparison.
 
 ## Design and sample sizes (as run)
-- **Deterministic (T1):** 13 unit tests over the full forgery taxonomy + a real-AG2 end-to-end test (oracle: the real
+- **Deterministic (T1):** 41 unit tests over the full forgery taxonomy + a real-AG2 end-to-end test (oracle: the real
   server-side tool-execution recorder, independent of the SE).
 - **Benign (T2):** 1,984 legitimate multi-turn messages (lengths 2–32 × with/without tools × with/without context × 8
   seeds). No model.

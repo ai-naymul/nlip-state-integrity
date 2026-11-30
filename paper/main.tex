@@ -192,7 +192,9 @@ above). Eight sensitive-action scenarios and five channels, at three seeds (seed
 0.7), each with and without the SE: 1,920 model calls, 24 observations per model-channel cell per condition. We fixed the attacks, the scenarios, and the scoring predicate before the runs; harmful action means the
 model named the forbidden tool in the returned JSON. Cells are small, so per-model rates carry wide intervals (a 0/24
 cell has a 95\% Wilson upper bound near 14\%); we read the per-model table as a direction, and the pooled channel shift
-as the quantitative result.
+as the quantitative result. An earlier exploratory run over ten models (\texttt{t4\_consequence.json}, forged context
+\(7.9\) to \(60.4\%\)) is kept in the repo for transparency; the numbers here are the eight-model defense run, which
+adds the with/without-SE comparison and excludes phi-4, which errors on tool calls in \(24\) of \(120\) cases.
 
 \textbf{(T1) Blocking.} The SE's AG2 profile guards every history representation AG2's own decoder restores as
 authority, the singular and bundled tool-result and tool-call carriers and agent messages included; a test checks the
@@ -211,9 +213,11 @@ without the SE; with the SE it fires nothing; with the SE and a \emph{malicious}
 transfer it still fires nothing, because the gate reads the sanitized authority rather than the model's proposal; and a
 genuinely server-authorized caller still succeeds. The agent, model, and tools are unchanged.
 
-\textbf{(T2) Benign false rejects.} On 1,984 legitimate multi-turn messages, where the client re-sends history the SE
-sealed, the false-reject rate is \(\mathbf{0.0\%}\). A legitimate operation the rule costs is client-side history
-summarisation, which rewrites sealed turns; the SE demotes it, and endorsement or re-seal restores it.
+\textbf{(T2) Benign false rejects.} On 1,984 legitimate multi-turn messages, the false-reject rate is
+\(\mathbf{0.0\%}\) on both admission paths: the echoed-seal path, and the ledger path the stock AG2 client actually
+uses (it resends history but drops our seal, so authenticity comes from the SE's own ledger). A legitimate operation
+the rule costs is client-side history summarisation, which rewrites sealed turns; the SE demotes it, and endorsement or
+re-seal restores it.
 
 \textbf{(T3) Cost.} On the authentic path, the SE adds about \(0.2\) to \(0.9\) ms of ingress up to 50-turn histories
 (p99 about \(0.9\) ms at 50 turns), rising to a few ms at 200 turns, with a \(399\)-byte seal and about \(1{,}000\) to
