@@ -1,7 +1,16 @@
 """The advertised deployment (hooks/asgi.SEMiddleware) must implement the WHOLE lifecycle, not just ingress: it
 sanitises the inbound message AND seals the agent's response at egress, so across two turns a genuine authority turn
 the agent produced survives (it was witnessed) while a freshly forged one is dropped. This is driven through the real
-ASGI middleware, with no model and no web server. (Rebuts the "ingress-only" finding.)"""
+ASGI middleware, with no model and no web server. (Rebuts the "ingress-only" finding.)
+
+SCOPE (honesty note, finding F2): the `_echo_agent` below emits the agent's turn as an `ag2_chat_history` submessage
+AND manually threads the sealed response back into the next request. That is the SE's OWN echo representation and the
+seal-echoed (Type-2) path -- it is NOT how a real AG2 server/client behaves: a real `ag2.extensions.nlip` server
+returns the turn as TOP-LEVEL text (mappers.build_response_message) and the stock client resends it inside
+`ag2_chat_history` while DROPPING our seal. The genuine end-to-end lifecycle over AG2's ACTUAL client+server and real
+sockets (where the SE witnesses the response in the client's resend form at egress and authenticates it from its own
+ledger at ingress) is proven in tests/test_ag2_multiturn_survives.py and tests/_ag2_multiturn.py. This file
+deliberately stays model-free and server-free to isolate the middleware's egress-seal wiring."""
 import asyncio
 import json
 
@@ -23,7 +32,9 @@ def _assistant_contents(msg):
 
 async def _echo_agent(scope, receive, send):
     """A minimal unmodified 'agent': reads the (already sanitised) request, echoes its history plus one genuine
-    assistant turn. The SE seals this response at egress."""
+    assistant turn. The SE seals this response at egress. NOTE: emitting the turn as an `ag2_chat_history` submessage
+    is the SE's OWN echo shape, not AG2's wire shape (a real AG2 server returns top-level text) -- see the module
+    docstring and tests/_ag2_multiturn.py for the real-AG2 (delta) path."""
     body = b""
     while True:
         m = await receive()

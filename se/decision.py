@@ -21,8 +21,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .canonical import AUTHORITY_ROLES, I1_ROLES, Rejected, StateItem, canonical_message, fold_field_names, strict_parse
 from .ledger import Ledger
-from .policy import Profile, _list, _norm, extract_items, i3_reply_binding, i4_no_override, i1_role_integrity, offered_tools
-from .seal import SEAL_LABEL, SealKey, chain_head, verify
+from .policy import (Profile, _list, _norm, extract_items, i3_reply_binding, i4_no_override, i1_role_integrity,
+                     offered_tools, response_items)
+from .seal import GENESIS, SEAL_LABEL, SealKey, chain_head, verify
 
 
 @dataclass
@@ -60,12 +61,26 @@ class SecurityExtension:
     # ---------- egress: witness + seal ----------
     def on_egress(self, msg: dict, conversation_id: str) -> dict:
         canon = canonical_message(msg)
-        items = extract_items(canon.get("submessages", []), self.profile)
-        auth = [it for it in items if it.role in I1_ROLES]
-        self.ledger.witness(conversation_id, [it.item_digest for it in auth])   # the unilateral record
+        subs = canon.get("submessages") or []
+        items = extract_items(subs, self.profile)
         self.ledger.offer_tools(conversation_id, offered_tools(items))          # I3: tools the agent itself offered
-        head = chain_head(auth)
         prev = self.ledger.current(conversation_id)
+
+        # Two response shapes, one invariant: the SE seals the authority chain EXACTLY as the peer will present it
+        # back at the next ingress. If the response carries a history submessage (the SE's own echo form, where the
+        # response *is* the client-held transcript), seal that chain from genesis. Otherwise it is a real framework
+        # server (e.g. AG2) whose response is only the NEW turn, carried as top-level text (+ a tool-call submessage);
+        # the client accumulates it and resends it as history. Derive the new turn in the client's resend form
+        # (profile.response_events) and EXTEND the conversation's sealed chain by it, so next turn's echoed history
+        # verifies. Without this a genuine assistant turn from a real AG2 agent is never witnessed and is dropped (F2).
+        if any(_norm(s.get("label")) == self.profile.history_label for s in subs):
+            auth = [it for it in items if it.role in I1_ROLES]
+            head = chain_head(auth)
+        else:
+            auth = response_items(canon, self.profile)
+            head = chain_head(auth, genesis=prev[0] if prev else GENESIS)
+
+        self.ledger.witness(conversation_id, [it.item_digest for it in auth])   # the unilateral record
         turn = (prev[1] + 1) if prev else 1
         if not self.ledger.advance(conversation_id, head, turn, expected_head=prev[0] if prev else None):
             # A concurrent request advanced this conversation first: this egress is a fork. Do NOT mint a fresh
@@ -83,21 +98,48 @@ class SecurityExtension:
     def _authentic_digests(self, conversation_id: str, items: list[StateItem], seal_sub: dict | None) -> set[str]:
         """The authority-item digests the SE accepts as authentic FRESH state for THIS conversation.
 
-        A single seal authenticates the whole ordered authority history (chain head), bound to a conversation and a
-        turn. Items are authentic only if a seal is present that is (a) signed by a trusted key and unexpired (verify),
-        (b) issued for THIS conversation (I1 origin + no cross-conversation replay), (c) a chain head that matches the
-        authority items actually present in order (no reorder/tamper/splice), and (d) FRESH against the ledger head:
-        not older than the current turn (no rollback), and not a fork at the current turn (I2 freshness). Absent such a
-        seal, NO authority item is authentic and every assistant/tool/system turn is demoted to untrusted data.
+        A single seal/head authenticates the whole ORDERED authority history (its chain head), bound to a conversation
+        and a turn. The SE authenticates two ways, trying the seal first and the ledger second:
+
+        - Type-2 (cross-hop): a valid Ed25519 seal ECHOED back authenticates the chain for a peer SE that shares no
+          state — iff it is signed by a trusted key and unexpired, issued for THIS conversation (no cross-conversation
+          replay, C1), a chain head matching the authority items present in order (no reorder/tamper/splice, C3), and
+          FRESH against the ledger head (not a rollback C2, not a same-turn fork, I2).
+        - Type-1 (same SE across turns): the SE's OWN ledger is the unilateral root of trust. The stock AG2 client does
+          NOT echo our seal (`parse_response_message` drops unknown submessages), so on the real AG2 path no seal comes
+          back — yet the genuine turn must still survive. It is authentic iff the authority items ARE the conversation's
+          current witnessed chain: their ordered chain head equals the ledger's current head (freshness + order + no
+          splice/rollback, by SHA-256) AND every item was witnessed by the SE itself. A forged, reordered, truncated or
+          stale chain does not match the current head and is rejected (fail-closed). No echoed seal is needed.
+
+        Absent both, NO authority item is authentic and every assistant/tool/system turn is demoted to untrusted data.
         """
+        auth = [it for it in items if it.role in I1_ROLES]
+        if not auth:
+            return set()
+        sealed = self._seal_authentic(conversation_id, auth, seal_sub)
+        if sealed:
+            return sealed                                          # Type-2: a fresh, trusted, matching seal was echoed
+        cur = self.ledger.current(conversation_id)                 # Type-1: fall back to the SE's own ledger
+        if cur is None:
+            return set()                                           # nothing sealed here yet -> nothing is authentic
+        cur_head, _ = cur
+        if chain_head(auth) != cur_head:
+            return set()                                           # not the current witnessed chain (forge/reorder/stale)
+        witnessed = self.ledger.witnessed(conversation_id)
+        if any(it.item_digest not in witnessed for it in auth):
+            return set()                                           # defence in depth: every turn must be SE-witnessed
+        return {it.item_digest for it in auth}
+
+    def _seal_authentic(self, conversation_id: str, auth: list[StateItem], seal_sub: dict | None) -> set[str]:
+        """Type-2 authentication from an ECHOED Ed25519 seal (see `_authentic_digests`); empty set if absent/invalid."""
         if not (seal_sub and isinstance(seal_sub.get("content"), dict)):
-            return set()                                           # no seal -> nothing is authentic (demote all authority)
+            return set()                                           # no seal -> fall back to the ledger (Type-1)
         claims = verify(seal_sub["content"], self.trusted)
         if claims is None:
             return set()                                           # bad / expired / untrusted-key seal
         if claims.conversation_id != conversation_id:
             return set()                                           # C1: a seal minted for another conversation
-        auth = [it for it in items if it.role in I1_ROLES]
         if chain_head(auth) != claims.chain_head:
             return set()                                           # C3: items don't match the sealed order (reorder/tamper)
         cur = self.ledger.current(conversation_id)

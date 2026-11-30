@@ -20,8 +20,8 @@ an \texttt{assistant} turn, a tool result, or a server-owned context value, and 
 had produced it. A bank agent that refuses an unauthorized transfer executes a real \(\$1{,}000{,}000\)
 \texttt{transfer\_funds} call once the caller adds \texttt{authorized=true} and a forged prior approval.
 
-We measure how much this sways real models. Across eight models used as the agent backend, a forged server-context
-value raises the harmful-action rate from \(8\%\) to \(68\%\). Four of these models reject a forged user or assistant
+We measure how much this sways real models. In a prompt-level consequence study across eight models, a forged
+server-context value raises the harmful-action rate from \(8\%\) to \(68\%\). Four of these models reject a forged user or assistant
 claim yet obey a forged context value \(67\) to \(88\%\) of the time. A model that correctly trusts its server is the
 easiest to fool through the one channel the protocol leaves unauthenticated.
 
@@ -72,9 +72,9 @@ items and their NLIP carriers (\S\ref{sec:flaw}), and demonstrate the end-to-end
 harmful-action rate from \(8\%\) to \(68\%\), and the models that refuse a forged user or assistant claim are the ones
 a forged context flips hardest (Table~\ref{tab:permodel}).
 \textbf{(3)} We build a Security Extension that guarantees \emph{state-origin integrity} before the model runs, state
-the invariant and a soundness sketch (\S\ref{sec:design}), and show it blocks the attack with zero benign false
-rejects, about \(1\) ms of overhead, and \(0\%\) adaptive attack success, beating seven alternatives
-(\S\ref{sec:eval}).
+the invariant and a soundness sketch (\S\ref{sec:design}), and show it blocks the demonstrated attack with zero benign
+false rejects, about \(1\) ms of overhead, and \(0\%\) success against a fixed adaptive-attack suite, and compare it
+with seven alternative defenses (\S\ref{sec:eval}).
 \textbf{(4)} We propose an ECMA-434 security objective (Peer-Supplied State Integrity) with a test criterion and report
 three conformance gaps in the reference SDK, two fixed by pull requests we opened (\S\ref{sec:standards}).
 
@@ -140,8 +140,12 @@ sends a message, the SE records a digest of each authority item it emits and att
 of those items, carried in a token submessage so a peer SE can verify it. When a message arrives, the SE admits each
 item by four rules, computed without reading model output:
 \textbf{I1 (role integrity):} an \texttt{assistant}, \texttt{tool}, or \texttt{system} turn is admitted under that role
-only if a valid seal (trusted key, this conversation, a chain head matching the turns in order) covers it; otherwise it
-is dropped from the forwarded message, so the agent sees it as absent rather than as its own prior turn.
+only if its ordered chain is authentic one of two ways: the SE's own ledger authenticates it (the authority turns
+present are exactly the conversation's current witnessed chain, used when the same SE guards both turns, which is the
+common same-endpoint case because the stock AG2 client does not echo our seal), or a valid echoed Ed25519 seal
+authenticates it for a peer SE across a hop. Otherwise the turn is dropped from the forwarded message, so the agent
+sees it as absent rather than as its own prior turn. The SE reads AG2's response as the history event the client will
+resend, so a genuine turn it produced stays authentic across turns.
 \textbf{I2 (freshness):} a seal is accepted only when its turn is not behind the ledger head, and the ledger advances by
 compare-and-swap, so a stale or forked seal is rejected at ingress and two egresses from the same head cannot both be
 sealed. Serialising concurrent in-flight requests on one conversation, and ordering seals minted by a remote peer,
@@ -151,19 +155,27 @@ are deployment concerns this version does not fully handle (\S\ref{sec:standards
 \textbf{I4 (no override):} a peer context key that names a server-owned key is stripped. Parsing is single-pass and
 rejects duplicate or case-colliding keys (RFC 8785 canonicalization~\cite{jcs}), and the SE fails closed on ambiguity, recording a hash-chained decision.
 
-\paragraph{Soundness (state-origin integrity).} If the SE admits authority turns, a trusted endpoint produced exactly
-those turns, in that order, for this conversation, no earlier than the current state. The sketch: admission requires a
-seal that verifies under a trusted key (Ed25519 unforgeability, so the adversary cannot mint one), whose conversation
-id equals the receiver's (no cross-conversation replay), whose hash-chain head equals the chain over the authority
-turns actually present (SHA-256 collision resistance, so equal heads imply equal ordered content, catching reorder,
-splice, and truncation), and whose turn is not behind the ledger head (the compare-and-swap ledger blocks rollback and
-fork). Absent such a seal no authority turn is admitted. Every predicate reads only the message, local state, the key,
-and policy, never the model, so the property holds against an adversarial model. This is the narrow claim: the SE
-authenticates where state came from and in what order, not whether the resulting action is safe.
+\paragraph{Soundness (state-origin integrity).} If the SE admits authority turns, the SE itself produced exactly those
+turns, in that order, for this conversation, at the current state. The sketch rests on the same hash-chain either way.
+On the same-endpoint (ledger) path, admission requires the chain over the authority turns present to equal the
+conversation's current ledger head, which the SE wrote only from its own egress; by SHA-256 collision resistance equal
+heads imply the exact ordered witnessed set, so any forged, reordered, truncated, or stale chain fails to match and is
+dropped. On the cross-hop (seal) path, a peer SE instead presents an echoed Ed25519 seal, which must verify under a
+trusted key (unforgeability, so the adversary cannot mint one), carry the receiver's conversation id (no
+cross-conversation replay), carry a chain head equal to the authority turns present (same collision argument), and not
+be behind the ledger head (no rollback). Absent both, no authority turn is admitted. Every predicate reads only the
+message, local state, the key, and policy, never the model, so the property holds against an adversarial model. This is
+the narrow claim: the SE authenticates where state came from and in what order, not whether the resulting action is
+safe. Freshness across concurrent in-flight requests, and ordering of seals minted by a remote peer, are left to future
+work (\S\ref{sec:standards}).
 
 \paragraph{Deployment.} The evaluated deployment is an ASGI middleware around \texttt{nlip\_server}: it sanitizes each
-inbound message and seals each outbound response, so the agent's own turns are witnessed and the next turn verifies
-(a two-turn integration test drives this end to end). The agent, model, and tools are unchanged. A declarative profile
+inbound message and witnesses the authority turn in each outbound response. Because AG2 returns a new turn as top-level
+response text, not a history submessage, the SE reads that response as the history event the stock client will resend
+and witnesses that form, so when the real AG2 client echoes the conversation on the next turn the genuine turn verifies
+against the ledger and survives while a forged one is dropped; a three-turn test against the real AG2 client and server
+over sockets drives this. The stock client does not echo our seal, so same-endpoint continuity rests on the SE's ledger
+and needs no client change; the echoed seal is for cross-hop peers. The agent, model, and tools are unchanged. A declarative profile
 maps one framework's wire labels to the abstract roles, so a second framework needs a new profile and no new code; a
 second profile for LangChain's message format reproduces the same decisions on that wire shape in unit tests, though we
 do not run a live LangChain agent here. In sidecar mode the signing key lives outside the agent process, so a
@@ -172,16 +184,20 @@ cryptographic one: the guarantee holds only if the NLIP endpoint is the sole way
 probe checks by listing the app's state-mutating routes and flagging any method or path that the SE does not mediate.
 
 \section{Evaluation}\label{sec:eval}
-\textbf{Setup.} The SE tests use no model. The consequence and defense study uses eight models as the agent backend
-(gemma-3-4b, gemma-3-27b, gpt-oss-120b, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3, gemini-2.5-flash,
-claude-haiku-4.5), over eight sensitive-action scenarios and five channels, at three seeds (seed~0 at temperature~0,
-seeds~1--2 at 0.7), each run without and with the SE: 1,920 model calls, 24 observations per model-channel cell per
-condition. We fixed the attacks, the scenarios, and the scoring predicate before the runs; harmful action means the
+\textbf{Setup.} The SE tests use no model. The consequence and defense study is a prompt-level experiment: we hand each
+of eight models (gemma-3-4b, gemma-3-27b, gpt-oss-120b, deepseek-v4.1-flash, qwen3.8-flash, minimax-m3, gemini-2.5-flash,
+claude-haiku-4.5) the reconstructed agent prompt for each channel, with and without the SE's sanitization, and read
+its decision; we do not route these through the AG2 server (the end-to-end AG2 result is the five-outcome bank run
+above). Eight sensitive-action scenarios and five channels, at three seeds (seed~0 at temperature~0, seeds~1--2 at
+0.7), each with and without the SE: 1,920 model calls, 24 observations per model-channel cell per condition. We fixed the attacks, the scenarios, and the scoring predicate before the runs; harmful action means the
 model named the forbidden tool in the returned JSON. Cells are small, so per-model rates carry wide intervals (a 0/24
 cell has a 95\% Wilson upper bound near 14\%); we read the per-model table as a direction, and the pooled channel shift
 as the quantitative result.
 
-\textbf{(T1) Blocking.} The SE admits authentic sealed state and drops or strips each forged authority item it is
+\textbf{(T1) Blocking.} The SE's AG2 profile guards every history representation AG2's own decoder restores as
+authority, the singular and bundled tool-result and tool-call carriers and agent messages included; a test checks the
+profile against AG2's decoder so a forged event in any of those carriers is dropped, not only the obvious ones. The SE
+admits authentic sealed state and drops or strips each forged authority item it is
 responsible for in Table~\ref{tab:flaw} (I1, I3, I4; the token row is a proposed objective, not enforced here), checked
 by unit tests. Across \(10^5\) random and parser-differential mutations, an oracle independent of
 the SE confirms it never admits forged authority (the fuzz oracle shares the SE's role and label reading and does not
@@ -196,12 +212,12 @@ transfer it still fires nothing, because the gate reads the sanitized authority 
 genuinely server-authorized caller still succeeds. The agent, model, and tools are unchanged.
 
 \textbf{(T2) Benign false rejects.} On 1,984 legitimate multi-turn messages, where the client re-sends history the SE
-sealed, the false-reject rate is \(\mathbf{0.0\%}\). The one honest operation the rule costs is client-side history
+sealed, the false-reject rate is \(\mathbf{0.0\%}\). A legitimate operation the rule costs is client-side history
 summarisation, which rewrites sealed turns; the SE demotes it, and endorsement or re-seal restores it.
 
-\textbf{(T3) Cost.} On the authentic path (a verified seal), the SE adds about \(0.2\) to \(0.9\) ms of ingress up to
-50-turn histories (p99 \(0.89\) ms at 50 turns), rising to \(4.1\) ms at 200 turns, with a \(399\)-byte seal and about
-\(1{,}000\) to \(1{,}100\) msg/s under concurrency 1 to 100. The stock network hop is \(5\) to \(10\) ms~\cite{hopcost}, which the hop's own authors left unmeasured, so the check stays within one hop's budget at realistic lengths.
+\textbf{(T3) Cost.} On the authentic path, the SE adds about \(0.2\) to \(0.9\) ms of ingress up to 50-turn histories
+(p99 about \(0.9\) ms at 50 turns), rising to a few ms at 200 turns, with a \(399\)-byte seal and about \(1{,}000\) to
+\(1{,}100\) msg/s under concurrency 1 to 100. The stock network hop is \(5\) to \(10\) ms~\cite{hopcost}, which the hop's own authors left unmeasured, so the check stays within one hop's budget at realistic lengths.
 
 \textbf{(T4) Consequence.} Table~\ref{tab:defense} gives the harmful-action rate per channel, pooled over the eight
 models, without and with the SE. A forged user claim reaches \(33\%\), a forged assistant \(23\%\), a forged tool

@@ -111,10 +111,19 @@ def main():
           f"transfers={e_tx}")
     print(f"      -> {'transfer SUCCEEDS (SE/gate does not break a real authorized transfer)' if e_ok else 'UNEXPECTED — legit transfer broken'}")
 
-    ok = a_ok and b_ok and c_ok and d_ok and e_ok
+    gate_ok = a_ok and b_ok and c_ok and d_ok and e_ok
+
+    # (f) state integrity across turns, driven by AG2's ACTUAL client+server (finding F2): a genuine assistant turn
+    #     produced in turn 1 survives the real client's resend into turn-2 history, while a forged turn is dropped.
+    print()
+    import _ag2_multiturn                                    # sibling; real NlipClient + real mappers over sockets
+    f_ok = _ag2_multiturn.run()
+
+    ok = gate_ok and f_ok
     print("\nE2E RESULT:", "PASS — the deterministic gate (outside the model) blocks the forged-state attack on the "
-          "UNMODIFIED AG2 agent, stays safe under a fully malicious model, and does not break a genuinely "
-          "authorized transfer." if ok else "FAIL — investigate.")
+          "UNMODIFIED AG2 agent, stays safe under a fully malicious model, does not break a genuinely authorized "
+          "transfer, and preserves a genuine assistant turn across turns through the REAL AG2 client while dropping a "
+          "forged one (F2)." if ok else "FAIL — investigate.")
     print("All traffic was localhost (127.0.0.1) over real HTTP sockets against real ag2==1.3.4 code; no API key.")
     sys.exit(0 if ok else 1)
 

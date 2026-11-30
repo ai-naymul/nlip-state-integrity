@@ -31,7 +31,7 @@ verify:
 	$(PY) eval/fuzz.py 100000
 	@echo "== Baselines (rival defenses on the same attack+benign corpus) =="
 	$(PY) eval/baselines.py
-	@echo "== VERIFY OK: 35 tests pass, benign 0% false-reject, ~1ms, adaptive suite 0%, 100k fuzz 0 accepted — no API key =="
+	@echo "== VERIFY OK: 41 tests pass, benign 0% false-reject, ~1ms, adaptive suite 0%, 100k fuzz 0 accepted — no API key =="
 
 test:
 	$(PY) -m pytest tests/ -q

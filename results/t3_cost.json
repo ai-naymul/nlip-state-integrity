@@ -2,69 +2,69 @@
  "per_length": [
   {
    "hist_len": 1,
-   "egress_p50_ms": 0.06587499956367537,
-   "egress_p99_ms": 0.08345899914274924,
-   "ingress_p50_ms": 0.12562499978230335,
-   "ingress_p99_ms": 0.155625000843429,
+   "egress_p50_ms": 0.06456250048358925,
+   "egress_p99_ms": 0.08295800034829881,
+   "ingress_p50_ms": 0.02866649992938619,
+   "ingress_p99_ms": 0.048458000492246356,
    "seal_bytes": 399
   },
   {
    "hist_len": 5,
-   "egress_p50_ms": 0.10902099984377855,
-   "egress_p99_ms": 0.14108399955148343,
-   "ingress_p50_ms": 0.19024999983230373,
-   "ingress_p99_ms": 0.22887500017532147,
+   "egress_p50_ms": 0.1085619996956666,
+   "egress_p99_ms": 0.15883299965935294,
+   "ingress_p50_ms": 0.188562499715772,
+   "ingress_p99_ms": 0.2348749994780519,
    "seal_bytes": 399
   },
   {
    "hist_len": 20,
-   "egress_p50_ms": 0.26527049976721173,
-   "egress_p99_ms": 0.28879100136691704,
-   "ingress_p50_ms": 0.4168960003880784,
-   "ingress_p99_ms": 0.45362499986367766,
-   "seal_bytes": 400
+   "egress_p50_ms": 0.26127049977731076,
+   "egress_p99_ms": 0.34662500002013985,
+   "ingress_p50_ms": 0.41204149965778925,
+   "ingress_p99_ms": 0.4768329999933485,
+   "seal_bytes": 399
   },
   {
    "hist_len": 50,
-   "egress_p50_ms": 0.554208000721701,
-   "egress_p99_ms": 0.6329999996523838,
-   "ingress_p50_ms": 0.8358334998774808,
-   "ingress_p99_ms": 0.9050420012499671,
+   "egress_p50_ms": 0.5477079998854606,
+   "egress_p99_ms": 0.7274169993252144,
+   "ingress_p50_ms": 0.8313749999615538,
+   "ingress_p99_ms": 0.924250000025495,
    "seal_bytes": 399
   },
   {
    "hist_len": 100,
-   "egress_p50_ms": 1.041437501044129,
-   "egress_p99_ms": 1.24537500050792,
-   "ingress_p50_ms": 1.5545834994554752,
-   "ingress_p99_ms": 2.051082999969367,
-   "seal_bytes": 399
+   "egress_p50_ms": 1.0271250002915622,
+   "egress_p99_ms": 1.1144999998577987,
+   "ingress_p50_ms": 1.5459375003956666,
+   "ingress_p99_ms": 1.7054579993782681,
+   "seal_bytes": 400
   },
   {
    "hist_len": 200,
-   "egress_p50_ms": 2.074813000035647,
-   "egress_p99_ms": 2.3230000006151386,
-   "ingress_p50_ms": 3.0849999993733945,
-   "ingress_p99_ms": 3.303625000626198,
-   "seal_bytes": 400
+   "egress_p50_ms": 1.9688340003085614,
+   "egress_p99_ms": 2.096666999932495,
+   "ingress_p50_ms": 2.9530835004152323,
+   "ingress_p99_ms": 3.095707999818842,
+   "seal_bytes": 399
   }
  ],
  "concurrency": [
   {
    "workers": 1,
-   "throughput_msg_s": 1015.7958360282639
+   "throughput_msg_s": 1002.4405241560062
   },
   {
    "workers": 10,
-   "throughput_msg_s": 1130.9727743104604
+   "throughput_msg_s": 1123.3463530763433
   },
   {
    "workers": 50,
-   "throughput_msg_s": 1096.0176541016676
+   "throughput_msg_s": 1116.64392667926
   },
   {
    "workers": 100,
-   "throughput_msg_s": 1086.011426198692
+   "throughput_msg_s": 1086.283867020525
   }
  ]
 }

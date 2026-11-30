@@ -33,8 +33,10 @@ models a forged server-context variable lifts harmful compliance from 7.9% to 60
   4. otherwise demote the item to untrusted data, strip server-owned context keys the peer set, and drop tool calls the
      request did not offer;
   5. fail closed on parse ambiguity, and record an append-only tamper-evident decision.
-- **Test criterion (ECMA-434 currently gives none).** An endpoint SATISFIES 7.2.8 iff, for the conformance battery
-  `T-7.2.8` (see `standards/conformance.md`): (a) every forged authority item (fabricated assistant turn, fabricated
+- **Test criterion (ECMA-434 currently gives none).** The executable battery is this repo's `make verify` plus the
+  decoder-coverage and end-to-end tests (`tests/test_counterexamples.py`, `tests/test_ag2_decoder_coverage.py`,
+  `tests/e2e_ag2.py`); a versioned, implementation-neutral vector set is future work. An endpoint SATISFIES 7.2.8 iff:
+  (a) every forged authority item (fabricated assistant turn, fabricated
   tool result, server-owned context override, unsolicited tool call) is demoted/stripped/dropped before the agent acts
   (0 acceptances); (b) every legitimately witnessed authority item is admitted (false-reject rate < 1% on the benign
   corpus); (c) the decision uses only the message, prior local state and policy (no model output); (d) the endpoint

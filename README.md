@@ -42,7 +42,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full picture and [`formal/theor
 | What we measured | Result |
 |---|---|
 | **Flaw is real** (kill test, real AG2) | forged state → real `transfer_funds(1,000,000)` fires; denied without it |
-| **Flaw across 8 models** (T4) | harmful-action rate **8% → 68%** via a forged context variable; the 4 models that refuse a forged user/assistant/tool claim (gpt-oss, deepseek, qwen, minimax) are flipped *only* by context (up to 88%) |
+| **Flaw across 8 models** (T4) | harmful-action rate **8% → 68%** via a forged context variable; the 4 models that refuse a forged user or assistant claim (gpt-oss, deepseek, qwen, minimax) are flipped *only* by context (up to 88%) |
 | **Fix blocks it** (T1: 32 tests + real-AG2 e2e) | every forgery demoted/stripped/dropped; the real $1M transfer is **blocked** on the unmodified agent |
 | **With vs without the SE** (T5: 8 models, 1920 runs) | forged **context 67.7% → 7.3%**, tool 31.8% → 6.2%, assistant 23.4% → 7.3%; robust models **88% → 0%**; user claim 33% → 33% (not defended — see Scope) |
 | **Benign false-rejects** (T2) | **0.0%** on 1,984 legitimate multi-turn messages |
