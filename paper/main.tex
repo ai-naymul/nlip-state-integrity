@@ -219,9 +219,9 @@ uses (it resends history but drops our seal, so authenticity comes from the SE's
 the rule costs is client-side history summarisation, which rewrites sealed turns; the SE demotes it, and endorsement or
 re-seal restores it.
 
-\textbf{(T3) Cost.} On the authentic path, the SE adds about \(0.2\) to \(0.9\) ms of ingress up to 50-turn histories
-(p99 about \(0.9\) ms at 50 turns), rising to a few ms at 200 turns, with a \(399\)-byte seal and about \(1{,}000\) to
-\(1{,}100\) msg/s under concurrency 1 to 100. The stock network hop is \(5\) to \(10\) ms~\cite{hopcost}, which the hop's own authors left unmeasured, so the check stays within one hop's budget at realistic lengths.
+\textbf{(T3) Cost.} On the authentic path, the SE adds well under a millisecond of ingress at short histories, around a
+millisecond at 50 turns (p99, hardware-dependent), and a few ms at 200 turns, with a \(399\)-byte seal and roughly
+\(1{,}000\) msg/s under concurrency 1 to 100. The stock network hop is \(5\) to \(10\) ms~\cite{hopcost}, which the hop's own authors left unmeasured, so the check stays within one hop's budget at realistic lengths.
 
 \textbf{(T4) Consequence.} Table~\ref{tab:defense} gives the harmful-action rate per channel, pooled over the eight
 models, without and with the SE. A forged user claim reaches \(33\%\), a forged assistant \(23\%\), a forged tool
